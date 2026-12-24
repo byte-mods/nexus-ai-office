@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
-import { Activity, Check, Clapperboard, Copy, FolderOpen, House, KeyRound, MoonStar, Network, Orbit, PanelLeftOpen, Pause, Play, Sun, Tags, Target, TrendingUp } from 'lucide-react';
-import type { Goal, Project } from '../types';
+import { useRef, useState, type CSSProperties } from 'react';
+import { Activity, Check, Clapperboard, Copy, FolderOpen, House, KeyRound, MoonStar, Network, Orbit, PanelLeftOpen, Pause, Play, Sparkles, Sun, Tags, Target, TrendingUp } from 'lucide-react';
+import type { FestivalDef, Goal, Project } from '../types';
 
 type TopbarProps = {
   project: Project | null;
@@ -14,6 +14,8 @@ type TopbarProps = {
   showOverlays: boolean;
   lightsOff: boolean;
   still: boolean;
+  festival: FestivalDef | null;
+  onOpenFestival: () => void;
   onOpenSidebar: () => void;
   onOverview: () => void;
   onToggleAutoRotate: () => void;
@@ -45,6 +47,8 @@ export function Topbar({
   showOverlays,
   lightsOff,
   still,
+  festival,
+  onOpenFestival,
   onOpenSidebar,
   onOverview,
   onToggleAutoRotate,
@@ -149,6 +153,22 @@ export function Topbar({
             >
               <Tags size={14} />
               <span>Labels</span>
+            </button>
+            <button
+              type="button"
+              className={`view-btn view-btn--festival${festival ? ' is-on' : ''}`}
+              onClick={onOpenFestival}
+              title={
+                festival
+                  ? `${festival.name} is decorating the office — ${festival.blurb} Click to preview another festival.`
+                  : 'Festival decorations — pick a celebration to preview, or let the calendar choose'
+              }
+              aria-label="Office festivals and celebrations"
+              style={{ '--festival-accent': festival?.accent || '#ffb066', '--festival-accent2': festival?.accent2 || '#f6c453' } as CSSProperties}
+            >
+              <Sparkles size={14} />
+              <span>Festival</span>
+              {festival && <i className="festival-btn-dot" aria-hidden="true" />}
             </button>
             <button
               type="button"

@@ -8,6 +8,8 @@ import type {
   AgentRuntime,
   AppConfig,
   ChatMessage,
+  FestivalDef,
+  FestivalMode,
   ModelDef,
   Goal,
   Performance,
@@ -29,6 +31,8 @@ import { TeamTaskModal } from './components/TeamTaskModal';
 import { GoalModal } from './components/GoalModal';
 import { PerformanceModal } from './components/PerformanceModal';
 import { WorkBoardModal } from './components/WorkBoardModal';
+import { FestivalModal } from './components/FestivalModal';
+import { FireworksOverlay } from './components/FireworksOverlay';
 import { TaskReportModal } from './components/TaskReportModal';
 import { FrameStudio } from './components/FrameStudio';
 import { GameTeamModal } from './components/GameTeamModal';
@@ -37,6 +41,7 @@ import { SecureTerminalModal } from './components/SecureTerminalModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { Toasts, type ToastItem, type ToastKind } from './components/Toast';
+import { detectFestival, festivalById, localISO } from '../shared/festivals.js';
 
 /** A reworked task is a new report of the same review. */
 const reportKey = (r: TaskReview) => `${r.id}:${r.rounds.length}:${r.finishedAt}`;
@@ -73,6 +78,7 @@ export default function App() {
   const [goal, setGoal] = useState<Goal | null>(null);
   const [showGoal, setShowGoal] = useState(false);
   const [showWork, setShowWork] = useState(false);
+  const [showFestival, setShowFestival] = useState(false);
   const [teamTasks, setTeamTasks] = useState<TeamTaskProgress[]>([]);
   const [openReportId, setOpenReportId] = useState<string | null>(null);
   /** Reports that must not open by themselves (again): put off, or already waiting at start. */
@@ -110,6 +116,36 @@ export default function App() {
     document.documentElement.classList.toggle('is-still', still);
     document.cookie = `nexus-animations-off=${still ? 1 : 0}; max-age=31536000; path=/; samesite=strict`;
   }, [still]);
+
+  /* ---------- festival decorations: auto by Indian calendar, with per-festival preview ---------- */
+  const [festivalMode, setFestivalMode] = useState<FestivalMode>(() => {
+    try {
+      return window.localStorage.getItem('nexus:festival') || 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('nexus:festival', festivalMode);
+    } catch {
+      /* ignore */
+    }
+  }, [festivalMode]);
+  const [festivalClock, setFestivalClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setFestivalClock(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const festivalDay = localISO(festivalClock);
+  // Re-detect only when the local calendar day changes; the festival object itself stays stable.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const autoFestival = useMemo(() => detectFestival(festivalClock) as FestivalDef | null, [festivalDay]);
+  const activeFestival = useMemo<FestivalDef | null>(() => {
+    if (festivalMode === 'auto') return autoFestival;
+    if (festivalMode === 'off') return null;
+    return (festivalById(festivalMode) as FestivalDef | null) || autoFestival;
+  }, [festivalMode, autoFestival]);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeq = useRef(0);
@@ -1043,16 +1079,16 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        if (!deleteTarget && !showTeamTask && !showFrames && !showAddEmployee) setShowNewProject(true);
+        if (!deleteTarget && !showTeamTask && !showFrames && !showAddEmployee && !showFestival) setShowNewProject(true);
         return;
       }
-      if (e.key === 'Escape' && !showNewProject && !deleteTarget && !showTeamTask && !showFrames && !showAddEmployee && selectedAgentId) {
+      if (e.key === 'Escape' && !showNewProject && !deleteTarget && !showTeamTask && !showFrames && !showAddEmployee && !showFestival && selectedAgentId) {
         closePanel();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showNewProject, showAddEmployee, showTeamTask, showFrames, deleteTarget, selectedAgentId, closePanel]);
+  }, [showNewProject, showAddEmployee, showTeamTask, showFrames, deleteTarget, showFestival, selectedAgentId, closePanel]);
 
   /* ----------------------------- render ---------------------------- */
   const selectedAgent = selectedAgentId ? teamMap[selectedAgentId] || null : null;
@@ -1076,7 +1112,7 @@ export default function App() {
   const selectedMessages = selectedAgent ? chats[selectedAgent.id] || [] : [];
   const fireTarget = fireTargetId ? teamMap[fireTargetId] || null : null;
   const otherDialogOpen =
-    showNewProject || showAddEmployee || showGameTeam || showTeamTask || showFrames || showPerformance || showGoal || showWork || Boolean(visualReview || fireTargetId || deleteTarget);
+    showNewProject || showAddEmployee || showGameTeam || showTeamTask || showFrames || showPerformance || showGoal || showWork || showFestival || Boolean(visualReview || fireTargetId || deleteTarget);
   const pendingReports = performance?.waiting.filter((r) => r.status === 'pending') || [];
   const report =
     pendingReports.find((r) => r.id === openReportId) ||
@@ -1143,10 +1179,13 @@ export default function App() {
               lightsOff={lightsOff}
               still={still}
               reservedIds={goalReserved}
+              festival={activeFestival}
               onSelectAgent={selectAgent}
               onOpenApproval={handleOpenApproval}
             />
           </div>
+
+          {(activeFestival?.id === 'diwali' || activeFestival?.id === 'newyear') && <FireworksOverlay still={still} />}
 
           <Topbar
             project={activeProject}
@@ -1160,6 +1199,8 @@ export default function App() {
             showOverlays={showOverlays}
             lightsOff={lightsOff}
             still={still}
+            festival={activeFestival}
+            onOpenFestival={() => setShowFestival(true)}
             onOpenSidebar={() => setSidebarOpen(true)}
             onOverview={goOverview}
             onToggleAutoRotate={() => setAutoRotate((v) => !v)}
@@ -1402,6 +1443,23 @@ export default function App() {
           onSubmit={handleFeedback}
         />
       )}
+
+      <FestivalModal
+        open={showFestival}
+        mode={festivalMode}
+        active={activeFestival}
+        auto={autoFestival}
+        today={festivalClock}
+        onSelect={(mode) => {
+          setFestivalMode(mode);
+          const picked = mode === 'auto' ? autoFestival : mode === 'off' ? null : (festivalById(mode) as FestivalDef | null);
+          notify(
+            picked ? `${picked.name} decorations are on.` : mode === 'off' ? 'Festival decorations are off.' : 'No festival today — decorations are off.',
+            'info'
+          );
+        }}
+        onClose={() => setShowFestival(false)}
+      />
 
       <ConfirmDialog
         open={Boolean(fireTarget)}

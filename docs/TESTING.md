@@ -270,3 +270,28 @@ Note: the pre-existing goals/quality/queue test files rely on POSIX shebang stub
 - **Claude Code live prompt** on this machine fails upstream with `oauth_org_not_allowed` (billing/org). Nexus displays a friendly message with the raw CLI error and suggests switching to Codex/OpenCode; switching models works. Stop-run behavior was verified independently for both Claude Code and OpenCode DeepSeek trees (`POST /stop → 200 {"stopped":true}`, active runs `0`, assistant status `stopped`).
 - **macOS / Linux packaging** is supported by the code paths (Windows-specific `.cmd` shim handling is isolated in `server/cli.mjs`; POSIX spawns binaries directly) but was not built on this Windows machine.
 - **Model catalog freshness** beyond the installed CLIs follows `codex debug models`, the Claude binary scan, `opencode models` and models.dev once those update; use the refresh icon in the sidebar.
+
+---
+
+## 11. Festival decorations QA (v1.2.0)
+
+### Unit tests
+
+Command: `node --test test/festivals.test.mjs` — **8 / 8 PASS** (combined with gates, approvals, goal pump, Gemini and team-task suites: **18 / 18 PASS**)
+
+- 20 festival definitions, unique ids, metadata and annual/dated coverage.
+- 2026–2028 lunar windows valid, sorted, in range; Diwali, Christmas, Holi, Eid, Navratri, Ganesh, Onam, Janmashtami, Raksha Bandhan, Pongal, Ugadi, Baisakhi, Ram Navami, Shivratri, Buddha Purnima, Guru Nanak Jayanti, Independence Day, Republic Day, Gandhi Jayanti and New Year all detected on real calendar dates at least once across 2026–2028.
+- New Year wraps across 31 Dec → 2 Jan; 2 Oct 2027 resolves to Gandhi Jayanti while Navratri remains active on other days; ordinary days return no festival; schedules/countdowns ordered (Christmas → New Year → Pongal after 25 Dec 2026).
+
+### Electron visual + interaction QA (dev build, isolated storage)
+
+- All **20 themes** previewed in the real Electron window with **zero console or page errors**; screenshots `screenshots/fest-<id>.png` and `docs/screenshots/17..22`.
+- Auto mode on 25 Dec 2026 detects **Christmas** (`Today` badge in picker, `.view-btn--festival.is-on`, `.office-scene.is-festive`); previewing **Diwali** from the picker closes the modal and applies immediately (`localStorage nexus:festival = diwali`); returning to **Follow the calendar** restores Auto; **No decorations** removes decorations and fireworks (`.is-festive` false, no `.stage__fireworks`).
+- **Diwali / New Year fireworks overlay**: 4 bursts / 80 rays rendered; hidden when **Disable animations** is on, restored when off, present in lights-off mode.
+- **Still mode**: decorations stay, particles and animated flames freeze; no errors.
+- **Lights-off mode**: Diwali diyas, marigold toran, lanterns, rangoli and fireworks remain luminous on the dark floor; Eid crescent/lanterns/mat and Christmas wreaths/tree also verified.
+- **Responsive top bar** with the new Festival button (no overlap, no clipping):
+  - 1440×900: left ends 786 px, right starts 798 px, right ends 1424 px.
+  - 1300×820: left ends 730 px, right starts 842 px, right ends 1284 px.
+  - 1160×820: left ends 706 px, right starts 726 px, right ends 1148 px.
+- **Picker modal** at 1300×820: 880×752 modal fits inside viewport (bottom 806 < 820), two-column card grid scrolls vertically (client 812 × 385, scroll height 1043), close button visible, 20 cards + 2 auto/off cards.

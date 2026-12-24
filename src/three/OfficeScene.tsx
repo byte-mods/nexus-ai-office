@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { AGENTS } from '../agents';
-import type { ActiveRun, AgentDef, AgentRuntime, Project } from '../types';
+import type { ActiveRun, AgentDef, AgentRuntime, FestivalDef, Project } from '../types';
 import {
   OFFICE,
   OVERVIEW_CAMERA,
@@ -21,6 +21,7 @@ import { OfficeRoom as Room } from './OfficeRoom';
 import { Cubicle } from './Cubicle';
 import { BreakCorner as Corner, BreakWalker, type BreakState } from './BreakCorner';
 import { GameLounge as Lounge } from './GameLounge';
+import { FestivalDecor } from './FestivalDecor';
 import { StillContext, useStill } from './motion';
 
 // The room itself never changes while agents report their steps.
@@ -46,6 +47,8 @@ type OfficeSceneProps = {
   still: boolean;
   /** Agents who must stay at their desk for an active goal (lead, checker, queued task owners). */
   reservedIds?: string[];
+  /** Festival decorations to dress the office with (null for none). */
+  festival?: FestivalDef | null;
   onSelectAgent: (agentId: string) => void;
   onOpenApproval: (agentId: string) => void;
 };
@@ -315,6 +318,7 @@ export function OfficeScene({
   lightsOff,
   still,
   reservedIds,
+  festival = null,
   onSelectAgent,
   onOpenApproval,
 }: OfficeSceneProps) {
@@ -504,7 +508,7 @@ export function OfficeScene({
   }, [agentBusy, startBreakFor]);
 
   return (
-    <div className={`office-scene${extraRows > 0 ? ' has-extras' : ''}${extraRows > 1 ? ' has-many-rows' : ''}${lightsOff ? ' is-night' : ''}`}>
+    <div className={`office-scene${extraRows > 0 ? ' has-extras' : ''}${extraRows > 1 ? ' has-many-rows' : ''}${lightsOff ? ' is-night' : ''}${festival ? ' is-festive' : ''}`}>
       <Canvas
         shadows
         frameloop="demand"
@@ -519,11 +523,12 @@ export function OfficeScene({
       >
         <StillContext.Provider value={still}>
         <Suspense fallback={null}>
-          <FramePacer active={autoRotate || lightsOff} still={still} />
+          <FramePacer active={autoRotate || lightsOff || Boolean(festival)} still={still} />
           <Lights lightsOff={lightsOff} />
           <OfficeRoom extraRows={extraRows} lightsOff={lightsOff} />
           <BreakCorner />
           <GameLounge lightsOff={lightsOff} extraRows={extraRows} />
+          <FestivalDecor festival={festival} lightsOff={lightsOff} />
           {team.map((agent) => {
             const st: AgentRuntime =
               states[agent.id] ||

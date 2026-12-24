@@ -414,6 +414,23 @@ export interface AppConfig {
   maxConcurrency: number;
 }
 
+/** One festival from shared/festivals.js. */
+export interface FestivalDef {
+  id: string;
+  name: string;
+  emoji: string;
+  banner: string;
+  blurb: string;
+  accent: string;
+  accent2: string;
+  note?: string;
+  annual?: Array<{ from: string; to: string }>;
+  occurrences?: Record<number, Array<[string, string]>>;
+}
+
+/** 'auto' follows the calendar, 'off' disables decorations, anything else previews that festival. */
+export type FestivalMode = 'auto' | 'off' | string;
+
 export interface NexusBridge {
   isElectron: true;
   platform: string;

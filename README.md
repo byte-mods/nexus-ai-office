@@ -31,6 +31,7 @@ Nexus turns your computer into a tiny AI company headquarters:
 - **Polygon characters who actually work**: they type on their keyboards while a run is active, with monitors centered right in front of them. A **thought cloud** above their head updates after every step — *"Writing src/App.tsx…"*, *"Tests passed ✓ — moving on"*, *"Done ✓"* — mapped from real CLI output with **zero extra model tokens**.
 - **Idle agents take real breaks**: when an agent is idle they get up from their desk and walk to the center-front **break corner** — sip cold water at the water cooler, grab tea from the vending machine, eat lunch at the table, or take a power nap on the beanbag — then walk back. Free agents also **cook a snack in the kitchen**, **play two-player table tennis** with a live rallying ball, or **play video games** (a glowing TV platformer and a neon NEXUS ARCADE cabinet). Their desk box shows `Away · …`. Breaks are pure front-end animation (**zero model tokens**) and cancel the instant work arrives.
 - **Lights-off night mode** — toggle **Lights off** in the view pill: the office goes dark under a moonlit night skyline, lamps and festoon bulbs switch off, and only the **monitors** (plus the game screens) glow — each casting its specialist's accent light across their desk and character.
+- **Festival decorations around the year** — the office dresses itself for **Diwali** (diyas, candles, rangoli, marigold toran, akash kandil lanterns, fairy lights and fireworks), **Christmas** (tree, wreaths, gifts, garlands and snowfall), **Holi** (gulal clouds, colour splashes, pichkari and buckets), **Eid** (glowing crescent, fanous lanterns and star mat) and **16 more major Indian festivals** including Navratri, Ganesh Chaturthi, Onam, Janmashtami, Raksha Bandhan, Pongal, Ugadi, Baisakhi, Ram Navami, Maha Shivratri, Buddha Purnima, Guru Nanak Jayanti, Independence Day, Republic Day, Gandhi Jayanti and New Year. Dates follow the calendar automatically (with dated windows for lunar festivals in 2026–2028); the **Festival** button in the view pill lets you preview any celebration or turn decorations off. Everything glows beautifully in lights-off mode and pauses with Disable animations.
 - **Disable animations** — one button in the view pill keeps everyone in their seat and stops the office from redrawing, for less memory and processor use. Click it again to bring the office back to life.
 - **Appraisal cycle, bonus pool and PIP** — every finished task opens a report with three questions and a rating; after each month a **$1,000,000 play-money pool** is shared on a 10/20/40/20/10 curve, and an average below 3 starts a **Performance Improvement Plan (PIP)** (3.5 ends it). PIP and appraisal chips show in the agent panel and the **Performance** view.
 - **65 hiring templates & Gated Pipeline v4** — 10 core-team JDs, 31 specialist roles and 24 game/3D studio roles. Every specialist now works through **7–8 mandatory gates** with required proof and a **revalidation loop** (fix the root cause, re-run failed and adjacent gates, up to 3 passes), a **post-deploy verification** gate for anything runnable, and a **mesh gate** for 3D work (glTF/GLB/OBJ/STL validity, scale, normals, UVs, degenerate faces, triangle budget, LOD/collision siblings, rig weights, loop seams, 360° turntable) that Nexus measures itself and sends back to the maker when it fails.
@@ -83,6 +84,18 @@ Nexus turns your computer into a tiny AI company headquarters:
 | Masked secure terminal | Annotated screenshot delivered to the agent |
 | --- | --- |
 | ![Nexus secure terminal for a password request](docs/screenshots/16-secure-terminal.png) | ![Annotated UI issue screenshot sent to the Frontend agent](docs/screenshots/11-annotated-screenshot.png) |
+
+| Festival decorations: Christmas | Diwali diyas, rangoli & marigold toran |
+| --- | --- |
+| ![Christmas tree, wreaths, garlands and snowfall in the office](docs/screenshots/17-festival-christmas.png) | ![Diwali diyas, rangoli, hanging lanterns, fairy lights and fireworks](docs/screenshots/18-festival-diwali.png) |
+
+| Holi colours, gulal & pichkari | Eid crescent, fanous lanterns & star mat |
+| --- | --- |
+| ![Holi gulal clouds, colour splashes, pichkari and buckets](docs/screenshots/19-festival-holi.png) | ![Eid crescent moon, glowing fanous lanterns and green-gold star mat](docs/screenshots/20-festival-eid.png) |
+
+| Festival picker: follow the calendar or preview | Diwali in lights-off mode |
+| --- | --- |
+| ![Festival picker listing 20 celebrations with dates](docs/screenshots/21-festival-picker.png) | ![Diwali diyas and fireworks glowing in the dark office](docs/screenshots/22-festival-night.png) |
 
 ---
 
@@ -437,6 +450,45 @@ Those become compact thought-cloud steps (`write`, `run`, `read`, `search`, `pla
 
 ---
 
+### 14. Festival decorations — Diwali, Christmas, Holi, Eid & every major Indian festival
+
+The 3D office celebrates the Indian festival calendar automatically. The **Festival** button in the view pill (sparkles icon with a live colour dot) opens the celebration picker: **Follow the calendar** is the default, **No decorations** keeps the plain studio, or pick any festival to preview its theme immediately. The choice is remembered.
+
+**Included celebrations (20):**
+
+| Festival | What appears in the office | When |
+| --- | --- | --- |
+| **Diwali** | Flickering clay diyas with flames on window sills, coffee table, floor corners and around a bright rangoli; pillar candles; marigold toran; akash kandil lanterns; fairy curtains; warm overhead string lights; sky fireworks overlay | 2026 Nov 7–9 · 2027 Oct 28–30 · 2028 Oct 16–18 |
+| **Christmas** | Decorated Christmas tree with twinkling fairy lights, star, ornaments and gifts; wreaths in both windows; pine garland with baubles; multicolour lights, bunting and gentle icy snowfall | Dec 23–26 every year |
+| **Holi** | Clouds of gulal in six colours drifting through the office, bright colour splashes on the floor, a pichkari and buckets of coloured water, gulal bowls, flower toran and bunting | 2026 Mar 3–4 · 2027 Mar 21–22 · 2028 Mar 10–11 |
+| **Eid** | Glowing crescent and star in the window, fanous lanterns and golden fairy lights, three standing lanterns, a green-gold star mat and a tray of dates & sweets | Eid-ul-Fitr & Eid-ul-Adha windows for 2026–2028 |
+| **Navratri & Durga Puja** | Glowing terracotta garbo with marigold garland and lit diyas, crossed dandiya sticks, garba-colour bunting and lights, rangoli, diyas and falling petals | 2026 Oct 11–20 · 2027 Sep 30 – Oct 9 · 2028 Sep 19–27 |
+| **Ganesh Chaturthi** | Marigold mandap with four pillars, golden dome, banana leaves, a stylised Ganesha idol with halo and garlands, modak prasad plate, rangoli and diyas | 2026 Sep 14 · 2027 Sep 4 · 2028 Aug 23 |
+| **Onam** | Large multi-ring pookkalam flower carpet, brass nilavilakku with five flickering flames, banana plant, mango-leaf toran, kasavu window drapes and falling flower petals | 2026 Aug 26 · 2027 Sep 12 · 2028 Sep 1 |
+| **Janmashtami** | Peacock-feather jhula with a small Krishna idol and butter pot, a hanging decorated matki, blue-gold lights, bunting, peacock rangoli and diyas | 2026 Sep 4 · 2027 Aug 25 · 2028 Aug 13 |
+| **Raksha Bandhan** | Low chowki with a brass thali of rakhis, sweets and a diya; large rakhis hanging and swaying across the office; pink-gold lights, rangoli and falling petals | 2026 Aug 28 · 2027 Aug 17 · 2028 Aug 5 |
+| **Pongal & Makar Sankranti** | Overflowing clay pongal pot on firewood with sugarcane stalks, banana leaves and turmeric; rangoli, diyas, harvest bunting and three bobbing kites | Jan 13–16 every year (Lohri, Makar Sankranti, Pongal) |
+| **Gudi Padwa & Ugadi** | Tall Gudi flag pole with silk cloth, inverted brass pot and garlands; kalash with coconut and mango leaves on a rangoli; mango toran and fresh green-gold lights | 2026 Mar 19 · 2027 Apr 7 · 2028 Mar 27 |
+| **Baisakhi & Harvest New Year** | Golden wheat sheaf tied with ribbon, dhol drum with beaters and stand, harvest bunting, marigold toran, rangoli and diyas | Apr 13–15 every year (Baisakhi, Vishu, Bihu) |
+| **Ram Navami** | Golden bow and arrow on a saffron pedestal with bowstring, marigold garland, laddoo prasad and fluttering saffron pennants; warm lights and rangoli | 2026 Mar 26 · 2027 Apr 15 · 2028 Apr 3 |
+| **Maha Shivratri** | Dark stone altar with Shiva lingam, tripundra lines, bel leaves, flowers and white-blue diyas; silver trishul with damru; crescent moon in the window and cool blue fairy lights | 2026 Feb 15 · 2027 Mar 6 · 2028 Feb 23 |
+| **Buddha Purnima** | Blooming three-layer lotus on a pedestal with water bowl, halo and leaves; colourful prayer flags, hanging paper lanterns, rangoli and falling petals | 2026 May 1 · 2027 May 20 · 2028 May 8 |
+| **Guru Nanak Jayanti** | Golden-domed palki with saffron & blue drapes, marigold toran and a respectfully draped scripture on a cushion; waving Nishan Sahib with Khanda; warm gold-blue lights and diyas | 2026 Nov 24 · 2027 Nov 14 · 2028 Nov 2 |
+| **Independence Day** | Waving tricolour on a flagpole with tricolour floral base, tricolour bunting & fairy lights, three kites bobbing in the air, rangoli and marigold | Aug 14–15 every year |
+| **Republic Day** | Waving tricolour, slow-spinning Ashoka Chakra medallion in the window, tricolour bunting & lights, rangoli and marigold | Jan 25–26 every year |
+| **Gandhi Jayanti** | Wooden charkha with spinning wheel, spindle, cotton and folded khadi on a khadi mat; white flower toran, cream-green lights, rangoli and falling white petals | Oct 2 every year |
+| **New Year** | Sky fireworks overlay, balloon cluster with gift weight, falling confetti, bunting, multicolour fairy lights and gold sparkles | Dec 30 – Jan 2 every year |
+
+**How it works**
+
+- **Calendar detection** lives in `shared/festivals.js`: fixed national and seasonal festivals use month-day windows (New Year wraps across years), while lunar festivals carry dated windows verified for 2026–2028. `detectFestival()` runs on the local calendar and re-checks every minute, so the theme changes at midnight; if two windows overlap, priority order picks the national day (2 Oct 2027 shows Gandhi Jayanti over Navratri).
+- **Decor engine** is procedural Three.js: `src/three/FestivalKit.tsx` (instanced beads/flowers, diyas with animated flames, glowing bulb points, torans, bunting, prayer flags, rangoli, hanging lanterns, particles and petals) and `src/three/FestivalProps.tsx` (20+ centrepieces). No external models or downloads; each scene is one memoised component in `src/three/FestivalDecor.tsx`.
+- **Fireworks overlay** (`src/components/FireworksOverlay.tsx`) renders CSS bursts over the canvas below the UI for Diwali and New Year, so bursts stay visible around the floating office instead of hiding behind the top bar.
+- **Lights-off night mode**: diyas, lanterns, string lights, crescent, stars and rangoli stay luminous, and festival point lights brighten for a lamp-lit celebration. **Disable animations** freezes flames, swaying lanterns and hanging rakhis, flags, kites, spinning wheels and particles in a still pose (and hides the fireworks overlay).
+- **Picker**: `src/components/FestivalModal.tsx` lists all 20 celebrations sorted by upcoming date with schedule line, countdown, Today / Preview badges, and Auto / Off choices.
+
+---
+
 ## 🧠 Live CLI & model catalog
 
 The catalog is built **from your installed CLIs** and updates automatically:
@@ -596,6 +648,7 @@ node scripts/e2e-idle-breaks.mjs      # idle agents walk to water / tea / lunch 
 node scripts/e2e-super-office.mjs     # gates, night mode, kitchen/TT/games, 360 UI, secure approvals
 node scripts/e2e-base-fire.mjs        # fire a built-in employee -> crying ghost -> cubicle removed
 node --test test/gates.test.mjs test/approvals.test.mjs   # gated pipelines, mesh gate, secret env delivery
+node --test test/festivals.test.mjs   # festival calendar detection, priority, windows, 20/20 themes detected
 ```
 
 - `e2e-sandbox.mjs` drives the real Electron app through: project creation, JD-template hiring (66 options = 65 templates + placeholder), live CLI/model/effort switching, a custom-employee **Team task** with automatic relay to a teammate, file outputs, stopping a run, the crying firing animation + archive, and project removal.
@@ -604,6 +657,7 @@ node --test test/gates.test.mjs test/approvals.test.mjs   # gated pipelines, mes
 - `e2e-super-office.mjs` verifies the gated pipelines in the live catalog, lights-off night mode toggle, forces kitchen snack + 2-player table tennis + 2 video-game agents, opens the 360° UI viewer and drags it, then runs a real OpenCode approval round-trip: agent asks for a password → bubble over agent → Open terminal → masked secret → continuation starts → secret absent from all files/chats; plus a deny round-trip. Screenshots: `super-00-night.png` … `super-05-after-approval.png`.
 - `e2e-base-fire.mjs` fires a built-in employee and checks the crying ghost cloud, archive file and cubicle removal.
 - `test/gates.test.mjs` checks 65 templates → gate families, mesh validator (valid/invalid GLB, OBJ, STL), approval block parsing and one-time vault; `test/approvals.test.mjs` runs the approval flow against a real Nexus server with a stand-in OpenCode CLI and proves the secret reaches the continuation run only through `NEXUS_APPROVAL_SECRET` (never in prompt, chat, `.nexus` files or logs) and never on deny.
+- `test/festivals.test.mjs` checks all 20 festival definitions, dated windows for 2026–2028, detection of Diwali/Christmas/Holi/Eid and key national days, New Year year-wrapping, Gandhi Jayanti priority over overlapping Navratri, upcoming-date sorting and that every one of the 20 themes is detected at least once across 2026–2028. Desktop QA also verified every theme renders in Electron with no console errors, the Festival picker opens/previews/restores Auto, the top bar has no overlap with the new Festival button at 1440/1300/1160 px, fireworks show for Diwali/New Year (and hide in still mode), and Diwali glows in lights-off mode (screenshots 17–22 above).
 
 See [docs/TESTING.md](docs/TESTING.md) for the complete test matrix and evidence captured on the development machine (including real CLI runs producing files, relays, frame sequences, approvals and archives).
 

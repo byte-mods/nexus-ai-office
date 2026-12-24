@@ -1316,3 +1316,213 @@ export function makeTvGameTexture(): THREE.CanvasTexture {
   for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1);
   return finishTexture(canvas);
 }
+
+/* ==========================================================================
+   Festival banners, flags and tricolour props
+   ========================================================================== */
+
+export type BannerPalette = {
+  bg: string;
+  bg2: string;
+  fg: string;
+  accent: string;
+  trim?: string;
+  /** Optional tricolour / striped cloth: three horizontal bands behind the title panel. */
+  bands?: [string, string, string];
+};
+
+/** A painted cloth banner with a thin gold border, used across the back wall for every festival. */
+export function makeFestivalBannerTexture(text: string, palette: BannerPalette): THREE.CanvasTexture {
+  const W = 1536;
+  const H = 128;
+  const { canvas, ctx } = canvas2d(W, H);
+  const trim = palette.trim || '#f6d27a';
+  ctx.clearRect(0, 0, W, H);
+
+  // Soft drop shadow under the cloth.
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 5;
+  rr(ctx, 6, 6, W - 12, H - 12, 14);
+  if (palette.bands) {
+    ctx.fillStyle = palette.bands[1];
+    ctx.fill();
+    ctx.save();
+    rr(ctx, 6, 6, W - 12, H - 12, 14);
+    ctx.clip();
+    ctx.fillStyle = palette.bands[0];
+    ctx.fillRect(6, 6, W - 12, (H - 12) / 3);
+    ctx.fillStyle = palette.bands[2];
+    ctx.fillRect(6, 6 + ((H - 12) * 2) / 3, W - 12, (H - 12) / 3);
+    ctx.restore();
+    // A translucent title panel keeps dark lettering readable across all three bands.
+    rr(ctx, 118, 24, W - 236, H - 48, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fill();
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, palette.bg);
+    grad.addColorStop(1, palette.bg2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Border and inner pinstripe.
+  rr(ctx, 6, 6, W - 12, H - 12, 14);
+  ctx.strokeStyle = palette.bands ? palette.fg : trim;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  rr(ctx, 16, 15, W - 32, H - 30, 9);
+  ctx.strokeStyle = palette.bands ? palette.fg : trim;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Decorative end diamonds.
+  for (const cx of [58, W - 58]) {
+    ctx.save();
+    ctx.translate(cx, H / 2);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = trim;
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.fillStyle = palette.accent;
+    ctx.fillRect(-4, -4, 8, 8);
+    ctx.restore();
+    ctx.fillStyle = trim;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.arc(cx - 28, H / 2, 3, 0, Math.PI * 2);
+    ctx.arc(cx + 28, H / 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Title, shrunk to fit between the ornaments.
+  let size = 68;
+  const maxWidth = W - 250;
+  do {
+    ctx.font = `700 ${size}px Georgia, 'Times New Roman', serif`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 2;
+  } while (size > 34);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.4)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = palette.fg;
+  ctx.fillText(text, W / 2, H / 2 + 2);
+  ctx.shadowColor = 'transparent';
+  return finishTexture(canvas);
+}
+
+/** Indian tricolour with the Ashoka Chakra in the middle, for the Republic / Independence Day flag. */
+export function makeTricolourTexture(): THREE.CanvasTexture {
+  const W = 384;
+  const H = 256;
+  const { canvas, ctx } = canvas2d(W, H);
+  const band = H / 3;
+  ctx.fillStyle = '#ff9933';
+  ctx.fillRect(0, 0, W, band);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, band, W, band);
+  ctx.fillStyle = '#138808';
+  ctx.fillRect(0, band * 2, W, band);
+  // Ashoka Chakra in navy blue.
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = 33;
+  ctx.strokeStyle = '#000080';
+  ctx.fillStyle = '#000080';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6);
+    ctx.lineTo(cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2));
+    ctx.stroke();
+  }
+  // Very subtle cloth folds so the flat bands still feel woven.
+  for (let i = 0; i < 7; i++) {
+    const x = 34 + i * 54;
+    const g = ctx.createLinearGradient(x - 18, 0, x + 18, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+    g.addColorStop(1, 'rgba(0,0,0,0.08)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 18, 0, 36, H);
+  }
+  return finishTexture(canvas);
+}
+
+/** Saffron Nishan Sahib pennant with a stylised navy Khanda, for Guru Nanak Jayanti. */
+export function makeNishanTexture(): THREE.CanvasTexture {
+  const W = 512;
+  const H = 320;
+  const { canvas, ctx } = canvas2d(W, H);
+  ctx.clearRect(0, 0, W, H);
+  // Pennant triangle attached along the left edge.
+  ctx.beginPath();
+  ctx.moveTo(6, 8);
+  ctx.lineTo(W - 8, H / 2);
+  ctx.lineTo(6, H - 8);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#fb923c');
+  grad.addColorStop(1, '#f97316');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 8;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Khanda emblem: central double-edged sword, circle and two curved swords.
+  const blue = '#1e3a8a';
+  const cx = 190;
+  const cy = H / 2;
+  ctx.strokeStyle = blue;
+  ctx.fillStyle = blue;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+  ctx.stroke();
+  // Central sword blade + hilt.
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 92);
+  ctx.lineTo(cx + 11, cy - 62);
+  ctx.lineTo(cx + 7, cy + 40);
+  ctx.lineTo(cx - 7, cy + 40);
+  ctx.lineTo(cx - 11, cy - 62);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(cx - 22, cy + 40, 44, 9);
+  ctx.fillRect(cx - 5, cy + 49, 10, 26);
+  // Curved side swords.
+  ctx.lineWidth = 8;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 54, cy + 54);
+    ctx.quadraticCurveTo(cx + s * 106, cy + 4, cx + s * 82, cy - 66);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + s * 80, cy + 60, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 52, cy + 48);
+    ctx.lineTo(cx + s * 42, cy + 78);
+    ctx.stroke();
+  }
+  return finishTexture(canvas);
+}

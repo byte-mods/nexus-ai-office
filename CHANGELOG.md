@@ -1,5 +1,30 @@
 # Release notes
 
+## 1.2.0, 25 December 2026: festivals, live models, team-task progress & a clearer studio
+
+### Added
+
+- **Festival decorations all year round** — 20 procedural 3D themes that dress the office automatically from the Indian festival calendar:
+  - **Diwali**: flickering diyas with flames, pillar candles, marigold toran, rangoli, akash kandil lanterns, fairy curtains, warm string lights and a sky fireworks overlay.
+  - **Christmas**: decorated tree with star, ornaments, fairy lights and gifts; wreaths, pine garlands, bunting and falling snow.
+  - **Holi**: drifting gulal clouds, bright colour splashes, pichkari, coloured-water buckets and gulal bowls.
+  - **Eid**: glowing crescent and star, fanous lanterns, standing lanterns, green-gold star mat and a tray of dates & sweets.
+  - Plus **Navratri & Durga Puja**, **Ganesh Chaturthi**, **Onam** (pookkalam + nilavilakku), **Janmashtami** (jhula + hanging matki), **Raksha Bandhan** (thali + hanging rakhis), **Pongal & Makar Sankranti** (pongal pot, sugarcane, kites), **Gudi Padwa & Ugadi**, **Baisakhi** (wheat sheaf + dhol), **Ram Navami** (dhanush), **Maha Shivratri** (trishul + lingam altar), **Buddha Purnima** (lotus + prayer flags), **Guru Nanak Jayanti** (palki + Nishan Sahib), **Independence Day** (tricolour + kites), **Republic Day** (tricolour + Ashoka Chakra), **Gandhi Jayanti** (charkha) and **New Year** (balloons, confetti, fireworks).
+  - **Festival button** in the top-bar view pill opens a picker with **Follow the calendar**, **No decorations**, and every festival sorted by upcoming date with Today / Preview badges and schedules; the choice is remembered.
+  - Decorations glow in **Lights off** mode and freeze in a calm still pose with **Disable animations**.
+- **Gemini CLI provider** — Google Gemini models via the installed `gemini` CLI (stream-json thoughts, tool steps, session resume, auth detection and clear sign-in guidance), alongside Codex, Claude Code and OpenCode.
+- **Latest models, auto-updating** — Codex, Claude and Gemini catalogs now merge the newest releases from models.dev every 5 minutes, sorted newest-first and recommended by default (GPT-6.3 Astra, Claude Opus 5.6 / Sonnet 5.6, Gemini Helium, Gemini 4 Neon/Hydrogen/Carbon/Argon). Static fallbacks updated; new agents use the newest Codex default.
+- **Live Team task progress** — Work board now shows every team-task member's assignment (lead, relay, returned reply), status (queued / running / done / failed), live thought, elapsed time, result summary and overall progress bar; updates stream live over SSE.
+- **Tests** — `test/festivals.test.mjs` (calendar detection, priority, windows, 20/20 themes) plus `test/gemini.test.mjs` and `test/team-task.test.mjs`.
+
+### Fixed
+
+- **Top bar** no longer collides project pill with the folder button; tool labels collapse cleanly on narrower windows, and the new Festival button fits at 1440 / 1300 / 1160 px.
+- **Lights off / Lights on** button now visibly swaps its MoonStar icon for a Sun icon and updates its label.
+- **Sidebar** collapse control is a clear bordered button with a chevrons icon.
+- **Goal queue & waiting** — goal pump ticks every 4 s, reserves goal agents at their desks, keeps goal/founder queues ahead of relays, shows real "waiting for a busy desk lane" status in GoalModal and the Work board, and flushes SSE buffers so boards sync after reconnect.
+- **Custom 3D models** — FBX scanner searches deeper, skips rig-only files, loads sibling PBR textures and fixes emissive maps; clay fallback when textures are missing.
+
 ## 1.1.0, 24 December 2026: a Mac app that brings everything along
 
 ### Added
