@@ -452,7 +452,7 @@ Those become compact thought-cloud steps (`write`, `run`, `read`, `search`, `pla
 
 ### 14. Festival decorations — Diwali, Christmas, Holi, Eid & every major Indian festival
 
-The 3D office celebrates the Indian festival calendar automatically. The **Festival** button in the view pill (sparkles icon with a live colour dot) opens the celebration picker: **Follow the calendar** is the default, **No decorations** keeps the plain studio, or pick any festival to preview its theme immediately. The choice is remembered.
+The 3D office celebrates the Indian festival calendar automatically. The **Festival** button in the view pill (sparkles icon with a live colour dot) opens the celebration picker: **Follow the calendar** is the default, **No decorations** keeps the plain studio, or pick any festival to preview its theme immediately. The choice is remembered across app restarts (cookie-backed, because the desktop server port changes each launch).
 
 **Included celebrations (20):**
 

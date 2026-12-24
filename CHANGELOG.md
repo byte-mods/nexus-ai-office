@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.2.1, 25 December 2026: remember your festival choice
+
+### Fixed
+
+- **Festival preference now survives app restarts.** The picked festival (or **No decorations**) was stored only in `localStorage`, which the desktop app loses on every launch because its local server gets a new port. It is now mirrored in a cookie (`nexus-festival`, one year) and restored on the next start; `localStorage` is still checked first for same-session changes. Verified by picking Diwali through the picker, closing Electron, relaunching with the same profile, and seeing Diwali still active.
+- Everything from **1.2.0** is included (festival decorations, Gemini CLI, live model catalog, team-task progress, UI fixes).
+
 ## 1.2.0, 25 December 2026: festivals, live models, team-task progress & a clearer studio
 
 ### Added

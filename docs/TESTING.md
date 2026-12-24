@@ -273,7 +273,12 @@ Note: the pre-existing goals/quality/queue test files rely on POSIX shebang stub
 
 ---
 
-## 11. Festival decorations QA (v1.2.0)
+## 11. Festival decorations QA (v1.2.x)
+
+### Persistence check (v1.2.1)
+
+- Picked **Diwali** through the picker in a temp profile: `localStorage nexus:festival = diwali`, `document.cookie nexus-festival=diwali`.
+- Closed the Electron app and relaunched the same profile: both values restored and `.view-btn--festival` was still `.is-on` with title `Diwali is decorating the office...`; no console errors. The cookie is the durable copy because the local server port changes on each desktop start.
 
 ### Unit tests
 

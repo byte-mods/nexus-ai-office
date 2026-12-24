@@ -119,15 +119,25 @@ export default function App() {
 
   /* ---------- festival decorations: auto by Indian calendar, with per-festival preview ---------- */
   const [festivalMode, setFestivalMode] = useState<FestivalMode>(() => {
+    const valid = (v: string | null): v is FestivalMode =>
+      v === 'auto' || v === 'off' || Boolean(v && festivalById(v));
     try {
-      return window.localStorage.getItem('nexus:festival') || 'auto';
+      // localStorage is checked first (tests and same-session changes); the cookie is the
+      // durable copy because the desktop server gets a new port (and origin) on every start.
+      const local = window.localStorage.getItem('nexus:festival');
+      if (valid(local)) return local;
+      const match = document.cookie.match(/(?:^|; )nexus-festival=([^;]+)/);
+      const cookie = match ? decodeURIComponent(match[1]) : null;
+      if (valid(cookie)) return cookie;
     } catch {
-      return 'auto';
+      /* ignore */
     }
+    return 'auto';
   });
   useEffect(() => {
     try {
       window.localStorage.setItem('nexus:festival', festivalMode);
+      document.cookie = `nexus-festival=${encodeURIComponent(festivalMode)}; max-age=31536000; path=/; samesite=strict`;
     } catch {
       /* ignore */
     }
