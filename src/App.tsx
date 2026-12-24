@@ -16,6 +16,7 @@ import type {
   ProviderStatus,
   TaskReview,
   FrameSequence,
+  TeamTaskProgress,
 } from './types';
 import { OfficeScene, type FocusRequest } from './three/OfficeScene';
 import { WindowBar } from './components/WindowBar';
@@ -72,6 +73,7 @@ export default function App() {
   const [goal, setGoal] = useState<Goal | null>(null);
   const [showGoal, setShowGoal] = useState(false);
   const [showWork, setShowWork] = useState(false);
+  const [teamTasks, setTeamTasks] = useState<TeamTaskProgress[]>([]);
   const [openReportId, setOpenReportId] = useState<string | null>(null);
   /** Reports that must not open by themselves (again): put off, or already waiting at start. */
   const [quietReports, setQuietReports] = useState<Set<string>>(new Set());
@@ -290,6 +292,7 @@ export default function App() {
       setShowTeamTask(false);
       setShowAddEmployee(false);
       setShowWork(false);
+      setTeamTasks([]);
       setFireTargetId(null);
       setVisualReview(null);
       setApprovalAgentId(null);
@@ -318,6 +321,7 @@ export default function App() {
     setGoal(null);
     setShowGoal(false);
     setShowWork(false);
+    setTeamTasks([]);
 
     // Newest video or model seen so far; null until the first scan, so old work is not announced.
     let newest: number | null = null;
@@ -351,6 +355,7 @@ export default function App() {
         setProject(res.project);
         setChats({ ...emptyChats(), ...res.chats });
         setRuns(Object.fromEntries(res.activeRuns.map((r) => [r.agentId, r])));
+        setTeamTasks(res.teamTasks || []);
         setDetailError('');
         refreshFrames();
         void api
@@ -500,6 +505,13 @@ export default function App() {
         }
         if (ev.type === 'goal') {
           setGoal(ev.goal);
+          return;
+        }
+        if (ev.type === 'team-task') {
+          const task = ev.teamTask as TeamTaskProgress | undefined;
+          if (task) {
+            setTeamTasks((prev) => [task, ...prev.filter((t) => t.id !== task.id)].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 40));
+          }
           return;
         }
         if (ev.type === 'performance') {
@@ -952,7 +964,7 @@ export default function App() {
       // before the cubicle disappears.
       const now = Date.now();
       const ghostState: AgentRuntime = {
-        modelId: res.firedAgent.defaultModel || 'codex:gpt-5.6-terra',
+        modelId: res.firedAgent.defaultModel || 'codex:gpt-6.3-astra',
         effort: res.firedAgent.defaultEffort || 'medium',
         status: 'idle',
         lastRunStatus: null,
@@ -1333,6 +1345,7 @@ export default function App() {
           agents={team}
           agentMap={teamMap}
           goal={goal}
+          teamTasks={teamTasks}
           maxConcurrency={config?.maxConcurrency || 5}
           onClose={() => setShowWork(false)}
           onStop={async (agentId) => {

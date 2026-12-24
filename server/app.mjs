@@ -47,6 +47,7 @@ import {
   emitToProject,
   getActiveRun,
   getActiveRunsForProject,
+  getTeamTasksForProject,
   getWorkingCount,
   initRunManager,
   onBeforeReport,
@@ -349,6 +350,7 @@ export async function startNexusServer({
       project,
       chats: getAllChats(project),
       activeRuns,
+      teamTasks: getTeamTasksForProject(project.id),
     });
   });
 

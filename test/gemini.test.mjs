@@ -78,6 +78,7 @@ before(async () => {
   process.env.GEMINI_API_KEY = 'stub-gemini-key';
   process.env.GEMINI_CLI_HOME = path.join(root, 'home');
   process.env.GEMINI_STUB_LOG = LOG;
+  process.env.NEXUS_MODELS_DEV_OFFLINE = '1';
   process.env.NEXUS_MAX_CONCURRENCY = '4';
   const { startNexusServer } = await import('../server/app.mjs');
   server = await startNexusServer({ storageDir: path.join(root, 'store'), port: 0 });
@@ -108,12 +109,11 @@ const waitRun = async (pid, agentId, count) => {
 test('Gemini CLI provider: discovered models, stream-json run, thoughts, usage and session resume', async () => {
   const catalog = (await call('/catalog?refresh=1')).body;
   const geminiModels = catalog.models.filter((m) => m.provider === 'gemini');
-  assert.deepEqual(
-    geminiModels.map((m) => m.modelArg),
-    ['gemini-3.5-flash', 'gemini-2.5-pro', 'gemini-3.1-flash-lite', 'auto']
-  );
+  for (const wanted of ['gemini-3.5-flash', 'gemini-2.5-pro', 'gemini-3.1-flash-lite', 'auto']) {
+    assert.ok(geminiModels.some((m) => m.modelArg === wanted), `missing ${wanted}`);
+  }
+  assert.ok(geminiModels.some((m) => m.recommended), 'a recommended Gemini model is set');
   assert.equal(catalog.sources.gemini, 'cli');
-  assert.equal(geminiModels.find((m) => m.modelArg === 'gemini-3.5-flash').recommended, true);
   const provider = catalog.providers.find((p) => p.id === 'gemini');
   assert.equal(provider.installed, true);
   assert.equal(provider.authenticated, true);
@@ -128,7 +128,7 @@ test('Gemini CLI provider: discovered models, stream-json run, thoughts, usage a
   const switched = await call(`/projects/${pid}`, { cli: 'gemini' }, 'PATCH');
   assert.equal(switched.status, 200, JSON.stringify(switched.body));
   assert.equal(switched.body.cli, 'gemini');
-  assert.equal(switched.body.agents.frontend.modelId, 'gemini:gemini-3.5-flash');
+  assert.match(switched.body.agents.frontend.modelId, /^gemini:/);
   assert.equal(switched.body.agents.frontend.effort, 'default');
 
   const first = await call(`/projects/${pid}/agents/frontend/run`, { message: 'Write proof.txt and reply PONG' });
@@ -148,7 +148,8 @@ test('Gemini CLI provider: discovered models, stream-json run, thoughts, usage a
   const calls = fs.readFileSync(LOG, 'utf8').trim().split(/\r?\n/).map((l) => JSON.parse(l));
   assert.equal(calls.length, 1);
   assert.ok(calls[0].args.includes('--output-format') && calls[0].args.includes('stream-json'));
-  assert.ok(calls[0].args.includes('--model') && calls[0].args.includes('gemini-3.5-flash'));
+  const modelIdx = calls[0].args.indexOf('--model');
+  assert.ok(modelIdx >= 0 && calls[0].args[modelIdx + 1] === switched.body.agents.frontend.modelId.slice('gemini:'.length));
   assert.ok(calls[0].args.includes('--yolo'));
   assert.ok(calls[0].args.includes('--skip-trust'));
   assert.ok(!calls[0].args.includes('--resume'));

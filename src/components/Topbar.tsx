@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Activity, Check, Clapperboard, Copy, FolderOpen, House, KeyRound, MoonStar, Network, Orbit, PanelLeftOpen, Pause, Play, Tags, Target, TrendingUp } from 'lucide-react';
+import { Activity, Check, Clapperboard, Copy, FolderOpen, House, KeyRound, MoonStar, Network, Orbit, PanelLeftOpen, Pause, Play, Sun, Tags, Target, TrendingUp } from 'lucide-react';
 import type { Goal, Project } from '../types';
 
 type TopbarProps = {
@@ -157,8 +157,8 @@ export function Topbar({
               title={lightsOff ? 'Turn the office lights back on' : 'Lights off — the office goes dark and only the monitors glow'}
               aria-pressed={lightsOff}
             >
-              <MoonStar size={14} />
-              <span>Lights off</span>
+              {lightsOff ? <Sun size={14} /> : <MoonStar size={14} />}
+              <span>{lightsOff ? 'Lights on' : 'Lights off'}</span>
             </button>
             <button
               type="button"

@@ -67,7 +67,7 @@ export function agentOf(project, agentId) {
 
 function customStateDefault(agent) {
   return {
-    modelId: agent.defaultModel || 'codex:gpt-5.6-terra',
+    modelId: agent.defaultModel || 'codex:gpt-6.3-astra',
     effort: agent.defaultEffort || 'medium',
     status: 'idle',
     lastRunStatus: null,
@@ -133,7 +133,7 @@ function sanitizeCustomAgents(raw) {
       tasks: Array.isArray(item.tasks) ? item.tasks : [],
       summary: item.summary || '',
       jdTemplateId: item.jdTemplateId || null,
-      defaultModel: item.defaultModel || 'codex:gpt-5.6-terra',
+      defaultModel: item.defaultModel || 'codex:gpt-6.3-astra',
       defaultEffort: item.defaultEffort || 'medium',
       custom: true,
       row: Number.isFinite(item.row) ? item.row : 2,
@@ -657,7 +657,7 @@ export function addEmployee(project, input) {
   agent.row = slotRow;
   agent.col = slotCol;
 
-  const defaultModel = getModelById(agent.defaultModel) || getModelById('codex:gpt-5.6-terra');
+  const defaultModel = getModelById(agent.defaultModel) || getModelById('codex:gpt-6.3-astra');
   if (defaultModel) {
     agent.defaultModel = defaultModel.id;
     agent.defaultEffort = defaultModel.efforts.includes(agent.defaultEffort) ? agent.defaultEffort : defaultModel.defaultEffort;

@@ -472,7 +472,7 @@ Work like a top-tier ${role}: inspect the workspace before acting, follow your e
     jdTemplateId,
     tasks,
     githubText,
-    defaultModel: 'codex:gpt-5.6-terra',
+    defaultModel: 'codex:gpt-6.3-astra',
     defaultEffort: 'medium',
     appearance,
     charter,

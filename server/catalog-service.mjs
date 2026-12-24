@@ -10,7 +10,7 @@ import {
 import { detectProviders, findCli, runCliSync } from './cli.mjs';
 
 const TTL_MS = Math.max(5000, Number(process.env.NEXUS_CATALOG_TTL_MS || 90000));
-const MODELS_DEV_TTL_MS = Math.max(60000, Number(process.env.NEXUS_MODELS_DEV_TTL_MS || 30 * 60 * 1000));
+const MODELS_DEV_TTL_MS = Math.max(60000, Number(process.env.NEXUS_MODELS_DEV_TTL_MS || 5 * 60 * 1000));
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CODEX_SKIP = new Set(['codex-auto-review']);
 const EFFORT_ORDER = ['default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'none'];
@@ -62,14 +62,15 @@ function persistModelsDev() {
 
 /** Fetch model metadata (reasoning effort values, names, descriptions) from models.dev. */
 async function loadModelsDev(force = false) {
+  if (process.env.NEXUS_MODELS_DEV_OFFLINE === '1') return false;
   const now = Date.now();
   if (!force && modelsDev.data && now - modelsDev.at < MODELS_DEV_TTL_MS) return false;
   try {
-    const res = await fetch('https://models.dev/api.json', { signal: AbortSignal.timeout(7000) });
+    const res = await fetch('https://models.dev/api.json', { signal: AbortSignal.timeout(15000) });
     if (!res.ok) return false;
     const raw = await res.json();
     const trimmed = {};
-    for (const pid of ['ollama-cloud', 'opencode']) {
+    for (const pid of ['ollama-cloud', 'opencode', 'anthropic', 'openai', 'google']) {
       const provider = raw?.[pid];
       if (!provider || !provider.models) continue;
       const models = {};
@@ -79,11 +80,12 @@ async function loadModelsDev(force = false) {
           description: m?.description || '',
           reasoning: Boolean(m?.reasoning),
           reasoning_options: Array.isArray(m?.reasoning_options) ? m.reasoning_options : [],
+          release_date: m?.release_date || null,
         };
       }
       trimmed[pid] = { id: pid, name: provider.name || pid, models };
     }
-    if (trimmed['ollama-cloud'] || trimmed.opencode) {
+    if (Object.keys(trimmed).length) {
       modelsDev = { at: Date.now(), data: trimmed };
       persistModelsDev();
       return true;
@@ -103,6 +105,27 @@ function effortInfoFromMeta(meta) {
   for (const v of values) if (!ordered.includes(v)) ordered.push(v);
   const def = EFFORT_DEFAULT_PREF.find((e) => values.includes(e)) || values[0];
   return { efforts: ordered, defaultEffort: def };
+}
+
+function modelsDevProvider(pid) {
+  return modelsDev.data?.[pid]?.models || null;
+}
+
+function releaseOf(meta) {
+  const value = String(meta?.release_date || '');
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '';
+}
+
+function setOnlyRecommended(list, preferredArgs = []) {
+  for (const m of list) delete m.recommended;
+  for (const arg of preferredArgs) {
+    const hit = list.find((m) => m.modelArg === arg);
+    if (hit) {
+      hit.recommended = true;
+      return;
+    }
+  }
+  if (list[0]) list[0].recommended = true;
 }
 
 function prettifyModelName(name) {
@@ -132,13 +155,27 @@ function prettifyModelName(name) {
 
 /* ----------------------------- Codex (OpenAI) ----------------------------- */
 
-const CODEX_ORDER = ['gpt-5.6-terra', 'gpt-6-luna', 'gpt-5.6-luna', 'gpt-reserve'];
-const CODEX_TAGS = {
-  'gpt-5.6-terra': 'Frontier',
-  'gpt-6-luna': 'Next-gen',
-  'gpt-5.6-luna': 'Fast',
-  'gpt-reserve': 'Fallback',
-};
+const CODEX_SKIP_RE = /(healthcare|image|embedding|audio|tts|realtime|transcribe|search|moderation|daybreak|oss|vision|-4o|-4\.1)/i;
+
+function isCodexCandidate(id) {
+  return /^gpt-/i.test(id) && !CODEX_SKIP.has(id) && !CODEX_SKIP_RE.test(id);
+}
+
+function codexFamily(id) {
+  const m = /^gpt-(\d+(?:\.\d+)?)/i.exec(id);
+  return m ? `GPT-${m[1]}` : 'GPT';
+}
+
+function codexTag(id) {
+  const lower = id.toLowerCase();
+  if (lower.includes('luna')) return 'Fast';
+  if (lower.includes('terra')) return 'Frontier';
+  if (lower.includes('astra')) return 'Flagship';
+  if (lower.includes('sol')) return 'Reasoning';
+  if (lower.includes('reserve')) return 'Fallback';
+  if (lower.includes('pro')) return 'Pro';
+  return 'GPT';
+}
 
 function staticCodex() {
   return STATIC_MODELS.filter((m) => m.provider === 'codex').map((m) => ({ ...m, group: 'OpenAI' }));
@@ -147,6 +184,7 @@ function staticCodex() {
 function discoverCodexModels() {
   const staticList = staticCodex();
   const curated = Object.fromEntries(staticList.map((m) => [m.modelArg, m]));
+  const md = modelsDevProvider('openai');
   let discovered = null;
   try {
     const res = runCliSync('codex', ['debug', 'models'], { timeout: 25000 });
@@ -158,54 +196,93 @@ function discoverCodexModels() {
   } catch {
     discovered = null;
   }
-  if (!discovered || !discovered.length) {
-    return { models: staticList, source: 'fallback' };
-  }
 
   const bySlug = new Map();
-  for (const raw of discovered) {
-    const slug = String(raw?.slug || raw?.id || '').trim();
-    if (!slug || CODEX_SKIP.has(slug)) continue;
-    const levels = Array.isArray(raw.supported_reasoning_levels)
-      ? raw.supported_reasoning_levels.map((l) => (typeof l === 'string' ? l : l?.effort)).filter((e) => typeof e === 'string' && e)
-      : [];
-    const known = curated[slug];
-    const efforts = levels.length ? [...new Set(levels)] : known?.efforts || ['low', 'medium', 'high', 'xhigh', 'max'];
-    const def = raw.default_reasoning_level && efforts.includes(raw.default_reasoning_level) ? raw.default_reasoning_level : known?.defaultEffort || 'medium';
-    bySlug.set(slug, {
-      id: `codex:${slug}`,
-      provider: 'codex',
-      modelArg: slug,
-      label: known?.label || raw.display_name || slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      family: known?.family || 'GPT',
-      tag: known?.tag || CODEX_TAGS[slug] || (raw.visibility === 'list' ? 'Current' : 'Codex'),
-      description: known?.description || raw.description || `Available through Codex CLI (${slug}).`,
-      efforts,
-      defaultEffort: def,
-      group: 'OpenAI',
-      recommended: slug === 'gpt-5.6-terra',
-    });
+  if (Array.isArray(discovered)) {
+    for (const raw of discovered) {
+      const slug = String(raw?.slug || raw?.id || '').trim();
+      if (!slug || CODEX_SKIP.has(slug)) continue;
+      const levels = Array.isArray(raw.supported_reasoning_levels)
+        ? raw.supported_reasoning_levels.map((l) => (typeof l === 'string' ? l : l?.effort)).filter((e) => typeof e === 'string' && e)
+        : [];
+      const meta = md?.[slug];
+      const known = curated[slug];
+      const info = meta ? effortInfoFromMeta(meta) : null;
+      const metaEfforts = info && info.efforts.length && info.efforts[0] !== 'default' ? info.efforts : null;
+      const efforts = levels.length ? [...new Set(levels)] : metaEfforts || known?.efforts || ['low', 'medium', 'high', 'xhigh', 'max'];
+      const def =
+        raw.default_reasoning_level && efforts.includes(raw.default_reasoning_level)
+          ? raw.default_reasoning_level
+          : info && efforts.includes(info.defaultEffort)
+            ? info.defaultEffort
+            : known?.defaultEffort || 'medium';
+      bySlug.set(slug, {
+        id: `codex:${slug}`,
+        provider: 'codex',
+        modelArg: slug,
+        label: meta?.name || known?.label || raw.display_name || prettifyModelName(slug) || slug,
+        family: known?.family || codexFamily(slug),
+        tag: known?.tag || codexTag(slug),
+        description: known?.description || meta?.description || raw.description || `Available through Codex CLI (${slug}).`,
+        efforts,
+        defaultEffort: def,
+        group: 'OpenAI',
+        recommended: false,
+        _release: releaseOf(meta),
+      });
+    }
+  }
+
+  // models.dev carries the newest public GPT models even when the local CLI's model cache lags behind.
+  if (md) {
+    for (const [id, meta] of Object.entries(md)) {
+      if (!isCodexCandidate(id)) continue;
+      const known = curated[id];
+      const existing = bySlug.get(id);
+      const info = effortInfoFromMeta(meta);
+      const metaEfforts = info.efforts.length && info.efforts[0] !== 'default' ? info.efforts : null;
+      const efforts = existing?.efforts || metaEfforts || known?.efforts || ['low', 'medium', 'high', 'xhigh', 'max'];
+      const defaultEffort =
+        existing?.defaultEffort && efforts.includes(existing.defaultEffort)
+          ? existing.defaultEffort
+          : info.defaultEffort && efforts.includes(info.defaultEffort)
+            ? info.defaultEffort
+            : known?.defaultEffort || 'medium';
+      bySlug.set(id, {
+        id: `codex:${id}`,
+        provider: 'codex',
+        modelArg: id,
+        label: meta.name || known?.label || prettifyModelName(id) || id,
+        family: known?.family || codexFamily(id),
+        tag: known?.tag || codexTag(id),
+        description: known?.description || meta.description || `Available through Codex CLI (${id}).`,
+        efforts,
+        defaultEffort,
+        group: 'OpenAI',
+        recommended: false,
+        _release: releaseOf(meta) || existing?._release || '',
+      });
+    }
+  }
+
+  // Keep curated presets available even when offline or if the live catalog drops one mid-session.
+  for (const m of staticList) {
+    if (!bySlug.has(m.modelArg)) bySlug.set(m.modelArg, { ...m, group: 'OpenAI', recommended: false, _release: releaseOf(md?.[m.modelArg]) });
   }
   if (bySlug.size === 0) return { models: staticList, source: 'fallback' };
 
-  // Preserve curated order first, then append any newly discovered models.
-  const ordered = [];
-  const used = new Set();
-  for (const slug of CODEX_ORDER) {
-    if (bySlug.has(slug)) {
-      ordered.push(bySlug.get(slug));
-      used.add(slug);
+  const ordered = [...bySlug.values()].sort((a, b) => {
+    if (a._release !== b._release) {
+      if (!a._release) return 1;
+      if (!b._release) return -1;
+      return a._release < b._release ? 1 : -1;
     }
-  }
-  for (const slug of bySlug.keys()) {
-    if (!used.has(slug)) ordered.push(bySlug.get(slug));
-  }
-  // Keep static presets available even if the live catalog drops one mid-session.
-  for (const m of staticList) {
-    if (!ordered.some((x) => x.id === m.id)) ordered.push(m);
-  }
-  if (ordered.length && !ordered.some((m) => m.recommended)) ordered[0].recommended = true;
-  return { models: ordered, source: 'cli' };
+    return 0;
+  });
+  setOnlyRecommended(ordered, ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.1-terra']);
+  const clean = ordered.map(({ _release, ...m }) => m);
+  const source = (Array.isArray(discovered) && discovered.length) || md ? 'cli' : 'fallback';
+  return { models: clean, source };
 }
 
 /* ----------------------------- Claude (Anthropic) ----------------------------- */
@@ -218,42 +295,52 @@ const CLAUDE_META = {
   sonnet: { tag: 'Balanced', description: 'Balanced speed and intelligence for everyday engineering.', defaultEffort: 'medium' },
   haiku: { tag: 'Fast', description: 'Fast, lightweight model for quick edits and checks.', defaultEffort: 'low' },
 };
+const CLAUDE_ID_RE = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/;
 
 function claudeLabelFromId(id) {
-  const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(id);
+  const m = CLAUDE_ID_RE.exec(id);
   if (!m) return id;
   const family = m[1][0].toUpperCase() + m[1].slice(1);
   const version = m[3] ? `${m[2]}.${m[3]}` : m[2];
   return `Claude ${family} ${version}`;
 }
 
-function claudeModelFromId(id) {
-  const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(id);
+function claudeModelFromId(id, meta = null, known = null) {
+  const m = CLAUDE_ID_RE.exec(id);
   if (!m) return null;
   const familyKey = m[1];
-  const meta = CLAUDE_META[familyKey];
+  const metaInfo = CLAUDE_META[familyKey] || {};
   const major = Number(m[2]);
   const minor = m[3] ? Number(m[3]) : 0;
+  const info = meta ? effortInfoFromMeta(meta) : null;
+  const metaEfforts = info && info.efforts.length && info.efforts[0] !== 'default' ? info.efforts : null;
+  const label = String(meta?.name || known?.label || claudeLabelFromId(id)).replace(/\s*\(latest\)\s*$/i, '');
   return {
     id: `claude:${id}`,
     provider: 'claude',
     modelArg: id,
-    label: claudeLabelFromId(id),
-    family: 'Claude 5',
-    tag: meta.tag,
-    description: meta.description,
-    efforts: [...CLAUDE_EFFORTS],
-    defaultEffort: meta.defaultEffort,
+    label,
+    family: known?.family || `Claude ${major}${minor ? `.${minor}` : ''}`,
+    tag: known?.tag || metaInfo.tag || 'Claude',
+    description: known?.description || meta?.description || metaInfo.description || `${label} via Claude Code.`,
+    efforts: known?.efforts || metaEfforts || [...CLAUDE_EFFORTS],
+    defaultEffort: known?.defaultEffort || metaInfo.defaultEffort || (info?.defaultEffort && info.defaultEffort !== 'default' ? info.defaultEffort : 'medium'),
     group: 'Anthropic',
     recommended: false,
     _familyRank: CLAUDE_FAMILY_RANK[familyKey] ?? 9,
     _major: major,
     _minor: minor,
+    _release: releaseOf(meta),
   };
 }
 
 function sortClaudeModels(list) {
   return list.sort((a, b) => {
+    if (a._release !== b._release) {
+      if (!a._release) return 1;
+      if (!b._release) return -1;
+      return a._release < b._release ? 1 : -1;
+    }
     if (a._familyRank !== b._familyRank) return a._familyRank - b._familyRank;
     if (a._major !== b._major) return b._major - a._major;
     if (a._minor !== b._minor) return b._minor - a._minor;
@@ -327,25 +414,39 @@ function scanClaudeIdsFromBinary(exe) {
 
 function discoverClaudeModels() {
   const staticList = STATIC_MODELS.filter((m) => m.provider === 'claude').map((m) => ({ ...m, group: 'Anthropic' }));
+  const curated = Object.fromEntries(staticList.map((m) => [m.modelArg, m]));
+  const md = modelsDevProvider('anthropic');
   const exe = resolveClaudeBinary();
   const ids = exe ? scanClaudeIdsFromBinary(exe) : null;
-  if (!ids || !ids.length) {
-    return { models: staticList, source: 'fallback' };
-  }
-  const fromScan = ids.map(claudeModelFromId).filter(Boolean);
-  sortClaudeModels(fromScan);
-  // Merge any static presets not found in the binary scan, then dedupe by modelArg.
-  const seen = new Set(fromScan.map((m) => m.modelArg));
-  for (const m of staticList) {
-    if (!seen.has(m.modelArg)) {
-      const parsed = claudeModelFromId(m.modelArg);
-      if (parsed) fromScan.push(parsed);
+  const byArg = new Map();
+
+  if (ids) {
+    for (const id of ids) {
+      const model = claudeModelFromId(id, md?.[id] || null, curated[id] || null);
+      if (model) byArg.set(id, model);
     }
   }
-  sortClaudeModels(fromScan);
-  const clean = fromScan.map(({ _familyRank, _major, _minor, ...m }) => m);
-  if (clean.length && !clean.some((m) => m.recommended)) clean[0].recommended = true;
-  return { models: clean, source: exe ? 'cli-scan' : 'fallback' };
+  // models.dev carries the newest Claude releases (e.g. Opus/Sonnet 5.6) even when the local CLI is older.
+  if (md) {
+    for (const [id, meta] of Object.entries(md)) {
+      if (!CLAUDE_ID_RE.test(id) || /-20\d{6}$/.test(id)) continue;
+      const model = claudeModelFromId(id, meta, curated[id] || null);
+      if (model) byArg.set(id, model);
+    }
+  }
+  for (const m of staticList) {
+    if (!byArg.has(m.modelArg)) {
+      const parsed = claudeModelFromId(m.modelArg, md?.[m.modelArg] || null, m);
+      if (parsed) byArg.set(m.modelArg, parsed);
+    }
+  }
+  if (!byArg.size) return { models: staticList, source: 'fallback' };
+
+  const ordered = sortClaudeModels([...byArg.values()]);
+  setOnlyRecommended(ordered, ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5']);
+  const clean = ordered.map(({ _familyRank, _major, _minor, _release, ...m }) => m);
+  const source = (exe && ids && ids.length) || md ? 'cli-scan' : 'fallback';
+  return { models: clean, source };
 }
 
 /* ----------------------------- OpenCode (Ollama Cloud + OpenCode) ----------------------------- */
@@ -457,13 +558,45 @@ function discoverOpenCodeModels() {
 
 /* ----------------------------- Gemini (Google) ----------------------------- */
 
-const GEMINI_ORDER = ['gemini-3.5-flash', 'gemini-2.5-pro', 'gemini-3.1-flash-lite', 'auto'];
-const GEMINI_META = {
-  'gemini-3.5-flash': { family: 'Gemini 3.5', tag: 'Fast', description: 'Fast Gemini model for coding, tools and long-context work via Gemini CLI.' },
-  'gemini-2.5-pro': { family: 'Gemini 2.5', tag: 'Pro', description: 'Deep reasoning and large-context coding via Gemini CLI.' },
-  'gemini-3.1-flash-lite': { family: 'Gemini 3.1', tag: 'Light', description: 'Lightweight, low-latency Gemini model for quick everyday tasks.' },
-  auto: { family: 'Gemini', tag: 'Auto', description: 'Let Gemini CLI decide the best model for the task.' },
-};
+const GEMINI_SKIP_RE = /(embedding|image|tts|live|translate|audio|deep-research|nano-banana|veo|lyria|imagen|customtools)/i;
+const GEMINI_PREF_ORDER = [
+  'gemini-helium',
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
+  'gemini-4-carbon',
+  'gemini-4-argon',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.1-pro-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-pro',
+  'auto',
+];
+
+function isGeminiCandidate(id) {
+  return /^gemini-/i.test(id) && id !== 'auto' && !GEMINI_SKIP_RE.test(id);
+}
+
+function geminiFamily(id) {
+  if (id === 'gemini-helium') return 'Gemini 4';
+  const m = /^gemini-(\d+(?:\.\d+)?)/i.exec(id);
+  return m ? `Gemini ${m[1]}` : 'Gemini';
+}
+
+function geminiTag(id) {
+  const lower = id.toLowerCase();
+  if (id === 'gemini-helium') return 'Latest';
+  if (lower.endsWith('-latest')) return 'Always latest';
+  if (lower.includes('flash-lite')) return 'Light';
+  if (lower.includes('flash')) return 'Fast';
+  if (lower.includes('pro')) return 'Pro';
+  if (lower.startsWith('gemini-4-')) return 'Gemini 4';
+  if (id === 'auto') return 'Auto';
+  return 'Gemini';
+}
 
 function staticGemini() {
   return STATIC_MODELS.filter((m) => m.provider === 'gemini').map((m) => ({
@@ -477,6 +610,7 @@ function staticGemini() {
 function discoverGeminiModels() {
   const staticList = staticGemini();
   const curated = Object.fromEntries(staticList.map((m) => [m.modelArg, m]));
+  const md = modelsDevProvider('google');
   let rows = null;
   try {
     const res = runCliSync('gemini', ['models', 'list', '--output-format', 'json'], { timeout: 25000 });
@@ -489,52 +623,69 @@ function discoverGeminiModels() {
   } catch {
     rows = null;
   }
-  if (!rows || !rows.length) return { models: staticList, source: 'fallback' };
 
   const byArg = new Map();
-  for (const row of rows) {
-    const id = String(row?.modelId || row?.id || '').trim();
-    if (!id) continue;
+  const add = (id, meta, extra = {}) => {
+    if (!id) return;
     const known = curated[id];
-    const meta = GEMINI_META[id] || {};
-    const label = known?.label || row.displayName || row.name || id;
-    const lower = id.toLowerCase();
-    const tag = known?.tag || meta.tag || (lower.includes('lite') ? 'Light' : lower.includes('pro') ? 'Pro' : 'Fast');
+    const existing = byArg.get(id);
+    const label = extra.label || meta?.name || known?.label || existing?.label || id;
+    const description = known?.description || extra.description || meta?.description || existing?.description || `${label} via Gemini CLI.`;
     byArg.set(id, {
       id: `gemini:${id}`,
       provider: 'gemini',
       modelArg: id,
       label,
-      family: known?.family || meta.family || 'Gemini',
-      tag,
-      description: known?.description || row.description || meta.description || `${label} via Gemini CLI.`,
+      family: known?.family || geminiFamily(id),
+      tag: known?.tag || geminiTag(id),
+      description,
       efforts: ['default'],
       defaultEffort: 'default',
       group: 'Google',
-      recommended: id === 'gemini-3.5-flash',
+      recommended: false,
+      _release: releaseOf(meta) || existing?._release || '',
     });
+  };
+
+  const cliFound = Boolean(rows && rows.length);
+  for (const row of rows || []) {
+    const id = String(row?.modelId || row?.id || '').trim();
+    if (!id) continue;
+    add(id, md?.[id] || null, { label: row.displayName || row.name || null, description: row.description || null });
+  }
+  // models.dev keeps Gemini's newest public models flowing in automatically.
+  if (md) {
+    for (const [id, meta] of Object.entries(md)) {
+      if (!isGeminiCandidate(id)) continue;
+      add(id, meta);
+    }
+  }
+  for (const m of staticList) {
+    if (!byArg.has(m.modelArg)) add(m.modelArg, md?.[m.modelArg] || null, { label: m.label, description: m.description });
   }
   if (!byArg.size) return { models: staticList, source: 'fallback' };
 
-  const ordered = [];
-  const used = new Set();
-  for (const id of GEMINI_ORDER) {
-    if (byArg.has(id)) {
-      ordered.push(byArg.get(id));
-      used.add(id);
+  const priority = new Map(GEMINI_PREF_ORDER.map((id, i) => [id, i]));
+  const ordered = [...byArg.values()].sort((a, b) => {
+    if (a._release !== b._release) {
+      if (!a._release) return 1;
+      if (!b._release) return -1;
+      return a._release < b._release ? 1 : -1;
     }
-  }
-  for (const [id, m] of byArg) {
-    if (!used.has(id)) ordered.push(m);
-  }
-  for (const m of staticList) {
-    if (!ordered.some((x) => x.id === m.id)) ordered.push(m);
-  }
-  if (!ordered.some((m) => m.recommended)) {
-    const pref = ordered.find((m) => m.modelArg === 'gemini-3.5-flash') || ordered.find((m) => m.modelArg !== 'auto') || ordered[0];
-    if (pref) pref.recommended = true;
-  }
-  return { models: ordered, source: 'cli' };
+    const aAlias = a.modelArg.endsWith('-latest') ? 1 : 0;
+    const bAlias = b.modelArg.endsWith('-latest') ? 1 : 0;
+    if (aAlias !== bAlias) return aAlias - bAlias;
+    const pa = priority.get(a.modelArg);
+    const pb = priority.get(b.modelArg);
+    if (pa != null && pb != null) return pa - pb;
+    if (pa != null) return -1;
+    if (pb != null) return 1;
+    return a.modelArg.localeCompare(b.modelArg);
+  });
+  setOnlyRecommended(ordered, ['gemini-helium', 'gemini-4-neon', 'gemini-3.8-flash']);
+  const clean = ordered.map(({ _release, ...m }) => m);
+  const source = cliFound ? 'cli' : md ? 'models.dev' : 'fallback';
+  return { models: clean, source };
 }
 
 /* ----------------------------- Public API ----------------------------- */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Activity, Clock, LoaderCircle, Target, X } from 'lucide-react';
-import type { ActiveRun, AgentDef, Goal, Project, QueuedTask } from '../types';
+import { Activity, Clock, LoaderCircle, Network, Target, X } from 'lucide-react';
+import type { ActiveRun, AgentDef, Goal, Project, QueuedTask, TeamTaskProgress } from '../types';
 import { AgentAvatar, initials } from './AgentAvatar';
 
 type WorkBoardModalProps = {
@@ -9,6 +9,7 @@ type WorkBoardModalProps = {
   agents: AgentDef[];
   agentMap: Record<string, AgentDef>;
   goal: Goal | null;
+  teamTasks: TeamTaskProgress[];
   maxConcurrency: number;
   onClose: () => void;
   onStop: (agentId: string) => Promise<boolean> | void;
@@ -64,6 +65,7 @@ export function WorkBoardModal({
   agents,
   agentMap,
   goal,
+  teamTasks,
   maxConcurrency,
   onClose,
   onStop,
@@ -88,6 +90,7 @@ export function WorkBoardModal({
   }, [onClose]);
 
   const active = Object.values(runs).sort((a, b) => a.startedAt - b.startedAt);
+  const shownTeams = [...teamTasks].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3);
   const queued = agents
     .map((agent) => ({
       agent,
@@ -219,6 +222,126 @@ export function WorkBoardModal({
           </section>
         )}
 
+        {shownTeams.length > 0 && (
+          <section className="work-section work-teams" aria-label="Team task progress">
+            <h3>
+              Team tasks <em>{shownTeams.length}</em>
+            </h3>
+            {shownTeams.map((team) => {
+              const assignments = team.assignments || [];
+              const teamCounts = {
+                done: assignments.filter((a) => a.status === 'done').length,
+                running: assignments.filter((a) => a.status === 'running').length,
+                queued: assignments.filter((a) => a.status === 'queued').length,
+                issues: assignments.filter((a) => a.status === 'failed' || a.status === 'stopped').length,
+              };
+              const total = assignments.length;
+              const pct = total ? Math.round((teamCounts.done / total) * 100) : 0;
+              const leadAgent = agentMap[team.leadAgentId];
+              return (
+                <article key={team.id} className="work-team" data-team-task={team.id} data-status={team.status}>
+                  <div className="work-team__head">
+                    <span className="work-team__badge">
+                      <Network size={12} /> Team task
+                    </span>
+                    {leadAgent && (
+                      <span className="work-team__lead">
+                        <AgentAvatar agent={leadAgent} size={20} /> {leadAgent.name} leads
+                      </span>
+                    )}
+                    <span className={`work-team__status is-${team.status}`}>
+                      {team.status === 'running' ? 'In progress' : team.status === 'issues' ? 'Finished with issues' : 'Done'}
+                    </span>
+                    <span className="work-team__count">
+                      {teamCounts.done}/{total} done
+                    </span>
+                  </div>
+                  <p className="work-team__title" title={team.task}>
+                    {clip(team.task, 260)}
+                  </p>
+                  <div className="work-team__progress">
+                    <div className="work-bar" aria-hidden="true">
+                      <i style={{ width: `${pct}%` }} />
+                    </div>
+                    <span>{pct}%</span>
+                  </div>
+                  <div className="work-chips">
+                    {teamCounts.running > 0 && <span className="work-chip is-running">{teamCounts.running} working</span>}
+                    {teamCounts.queued > 0 && <span className="work-chip">{teamCounts.queued} next</span>}
+                    {teamCounts.done > 0 && <span className="work-chip is-done">{teamCounts.done} done</span>}
+                    {teamCounts.issues > 0 && <span className="work-chip is-failed">{teamCounts.issues} failed</span>}
+                  </div>
+                  <ul className="work-assignments">
+                    {assignments.map((a) => {
+                      const agent = agentMap[a.toAgentId];
+                      const from = a.fromAgentId ? agentMap[a.fromAgentId] : null;
+                      const run = runs[a.toAgentId];
+                      const activeRun = a.runId && run?.runId === a.runId ? run : null;
+                      const role = a.kind === 'lead' ? 'Lead' : a.kind === 'reply' ? (from ? `Reply to ${from.firstName}` : 'Reply') : from ? `From ${from.firstName}` : 'Relay';
+                      const statusText =
+                        a.status === 'queued' ? 'Next' : a.status === 'running' ? 'Working' : a.status === 'done' ? 'Done' : a.status === 'stopped' ? 'Stopped' : 'Failed';
+                      return (
+                        <li key={a.id} className={`work-assignment is-${a.status}`} data-status={a.status} data-agent={a.toAgentId}>
+                          <div className="work-assignment__avatar">
+                            {agent ? (
+                              <AgentAvatar agent={agent} size={26} active={a.status === 'running'} />
+                            ) : (
+                              <span className="work-run__fallback">{initials(a.toAgentId)}</span>
+                            )}
+                          </div>
+                          <div className="work-assignment__body">
+                            <div className="work-assignment__head">
+                              <strong>{agent?.name || a.toAgentId}</strong>
+                              <span className="work-assignment__role">{agent?.shortRole || agent?.role || ''}</span>
+                              <em className="work-assignment__kind">{role}</em>
+                              <span className={`work-assign-status is-${a.status}`}>{statusText}</span>
+                              {a.status === 'running' && a.startedAt ? (
+                                <span className="work-assignment__time">
+                                  <Clock size={10} /> {elapsed(now - a.startedAt)}
+                                </span>
+                              ) : null}
+                              {a.status === 'done' && a.durationMs ? (
+                                <span className="work-assignment__time">
+                                  <Clock size={10} /> {elapsed(a.durationMs)}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="work-assignment__task" title={a.task}>
+                              {clip(a.task, 220)}
+                            </p>
+                            {a.status === 'running' && activeRun && (
+                              <div className="work-assignment__now">
+                                <LoaderCircle size={11} className="spin" />
+                                <span>{activeRun.thought?.text || 'Working…'}</span>
+                              </div>
+                            )}
+                            {a.status === 'queued' && (
+                              <div className="work-assignment__now is-waiting">
+                                <Clock size={11} />
+                                <span>Waiting for a free desk lane</span>
+                              </div>
+                            )}
+                            {a.status === 'done' && a.summary && (
+                              <div className="work-assignment__result" title={a.summary}>
+                                ✓ {clip(a.summary, 150)}
+                              </div>
+                            )}
+                            {(a.status === 'failed' || a.status === 'stopped') && a.summary && (
+                              <div className="work-assignment__result is-error" title={a.summary}>
+                                {clip(a.summary, 150)}
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </article>
+              );
+            })}
+          </section>
+        )}
+
         <section className="work-section">
           <h3>
             Working now <em>{active.length}</em>
@@ -317,7 +440,7 @@ export function WorkBoardModal({
           </section>
         )}
 
-        {active.length === 0 && queued.length === 0 && (
+        {active.length === 0 && queued.length === 0 && shownTeams.length === 0 && (
           <p className="work-empty work-empty--large">
             Nothing is running or queued. Send a task, launch a team task or start a goal — live progress appears here.
           </p>

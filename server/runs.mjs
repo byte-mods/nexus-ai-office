@@ -60,6 +60,9 @@ let maxConcurrencyOverride = MAX_CONCURRENCY;
 const relayTrees = new Map();
 /** @type {Array<any>} */
 const relayQueue = [];
+/** Live team-task plans: rootTaskId -> { lead, assignments, status, ... } (in-memory, shown in the Work board). */
+const teamTasks = new Map();
+const MAX_TEAM_TASKS = 80;
 let relayProcessing = false;
 const RELAY_BLOCK_RE = /\[\[\s*nexus-relay\s*\]\]([\s\S]*?)\[\[\s*\/\s*nexus-relay\s*\]\]/gi;
 
@@ -145,6 +148,58 @@ export function getWorkingCount(projectId) {
 
 export function getGlobalWorkingCount() {
   return activeRuns.size;
+}
+
+function publicTeamTask(rec) {
+  const active = rec.assignments.some((a) => a.status === 'queued' || a.status === 'running');
+  const issues = rec.assignments.some((a) => a.status === 'failed' || a.status === 'stopped');
+  return {
+    id: rec.id,
+    projectId: rec.projectId,
+    leadAgentId: rec.leadAgentId,
+    task: rec.task,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    leadRunId: rec.leadRunId || null,
+    status: active ? 'running' : issues ? 'issues' : 'done',
+    assignments: rec.assignments.map((a) => ({ ...a })),
+  };
+}
+
+function emitTeamTask(rec) {
+  rec.updatedAt = Date.now();
+  emit(rec.projectId, { type: 'team-task', teamTask: publicTeamTask(rec) });
+}
+
+function ensureTeamTask(projectId, rootTaskId, leadAgentId, task) {
+  let rec = teamTasks.get(rootTaskId);
+  if (!rec) {
+    rec = {
+      id: rootTaskId,
+      projectId,
+      leadAgentId,
+      task: compact(String(task || '').replace(/\s+/g, ' ').trim(), 260),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      leadRunId: null,
+      assignments: [],
+    };
+    teamTasks.set(rootTaskId, rec);
+    if (teamTasks.size > MAX_TEAM_TASKS) {
+      const idle = [...teamTasks.values()]
+        .filter((t) => !t.assignments.some((a) => a.status === 'running' || a.status === 'queued'))
+        .sort((a, b) => a.updatedAt - b.updatedAt);
+      if (idle[0]) teamTasks.delete(idle[0].id);
+    }
+  }
+  return rec;
+}
+
+export function getTeamTasksForProject(projectId) {
+  return [...teamTasks.values()]
+    .filter((rec) => rec.projectId === projectId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map(publicTeamTask);
 }
 
 /* ------------------------------------------------------------------ */
@@ -882,6 +937,8 @@ function planRelaysForRun(run, project, output, directives) {
   if (!relay) return plan;
   const tree = relayTrees.get(relay.rootTaskId);
   if (!tree) return plan;
+  const teamRec = teamTasks.get(relay.rootTaskId) || null;
+  let teamChanged = false;
 
   const pushRelay = (entry, item) => {
     plan.push({
@@ -893,7 +950,29 @@ function planRelaysForRun(run, project, output, directives) {
       ...(entry.reason ? { reason: entry.reason } : {}),
       kind: entry.kind || 'relay',
     });
-    if (item) relayQueue.push(item);
+    if (item) {
+      if (teamRec) {
+        const assignmentId = newId('rt');
+        teamRec.assignments.push({
+          id: assignmentId,
+          toAgentId: item.toAgentId,
+          fromAgentId: item.fromAgentId,
+          kind: item.kind === 'reply' ? 'reply' : 'relay',
+          task: entry.task,
+          status: 'queued',
+          runId: null,
+          createdAt: Date.now(),
+          startedAt: null,
+          finishedAt: null,
+          durationMs: null,
+          summary: null,
+        });
+        item.teamTaskId = teamRec.id;
+        item.assignmentId = assignmentId;
+        teamChanged = true;
+      }
+      relayQueue.push(item);
+    }
   };
 
   // 1. If this run was itself a request that wants a reply, route its result back first.
@@ -972,6 +1051,7 @@ function planRelaysForRun(run, project, output, directives) {
       }
     );
   }
+  if (teamRec && teamChanged) emitTeamTask(teamRec);
   return plan;
 }
 
@@ -1003,6 +1083,8 @@ function processRelayQueue() {
         if (activeRuns.has(keyFor(project.id, item.toAgentId))) continue; // target busy — wait for its next finish
         relayQueue.splice(i, 1);
         i -= 1;
+        const teamRec = item.teamTaskId ? teamTasks.get(item.teamTaskId) : null;
+        const assignment = teamRec?.assignments.find((a) => a.id === item.assignmentId) || null;
         try {
           const from = agentOf(project, item.fromAgentId);
           const to = agentOf(project, item.toAgentId);
@@ -1018,6 +1100,12 @@ function processRelayQueue() {
               needsReply: item.kind === 'reply' ? false : Boolean(item.needsReply),
             },
           });
+          if (assignment) {
+            assignment.status = 'running';
+            assignment.runId = res.run.runId;
+            assignment.startedAt = Date.now();
+            emitTeamTask(teamRec);
+          }
           emit(project.id, {
             type: 'relay:dispatched',
             fromAgentId: item.fromAgentId,
@@ -1030,6 +1118,12 @@ function processRelayQueue() {
           progressed = true;
         } catch (err) {
           console.warn('[nexus] relay dispatch failed:', err.message);
+          if (assignment) {
+            assignment.status = 'failed';
+            assignment.finishedAt = Date.now();
+            assignment.summary = `Could not start: ${err.message}`;
+            emitTeamTask(teamRec);
+          }
           emit(project.id, {
             type: 'relay:failed',
             fromAgentId: item.fromAgentId,
@@ -1050,6 +1144,9 @@ export function clearRelaysForProject(projectId) {
   }
   for (const [id, tree] of relayTrees) {
     if (tree.projectId === projectId) relayTrees.delete(id);
+  }
+  for (const [id, rec] of teamTasks) {
+    if (rec.projectId === projectId) teamTasks.delete(id);
   }
 }
 
@@ -1366,6 +1463,19 @@ function finalizeRun(run, projectArg, agent, { code, signal }) {
     relays = planRelaysForRun(run, project, content, directives);
   }
 
+  // Update the live team-task board with this run's outcome (lead, relayed work or returned reply).
+  const teamRec = run.relay ? teamTasks.get(run.relay.rootTaskId) : null;
+  if (teamRec) {
+    const assignment = teamRec.assignments.find((a) => a.runId === run.runId);
+    if (assignment && !['done', 'failed', 'stopped'].includes(assignment.status)) {
+      assignment.status = status === 'done' ? 'done' : status === 'stopped' ? 'stopped' : 'failed';
+      assignment.finishedAt = Date.now();
+      assignment.durationMs = assignment.finishedAt - (assignment.startedAt || run.startedAt);
+      assignment.summary = previewText(content, 180);
+      emitTeamTask(teamRec);
+    }
+  }
+
   // Persist the CLI session id for future token-lean resumes.
   if (run.sessionId && SESSION_RE.test(run.sessionId)) {
     agentState.sessions = agentState.sessions || {};
@@ -1619,6 +1729,26 @@ export function startAgentRun(project, agentId, { runId = newId('run'), message,
     run: publicRun(run),
     projectUpdatedAt: project.updatedAt,
   });
+  if (kind === 'team' && !relay) {
+    const rec = ensureTeamTask(project.id, runId, agentId, text);
+    rec.leadRunId = runId;
+    rec.assignments = rec.assignments.filter((a) => !(a.kind === 'lead' && a.runId === runId));
+    rec.assignments.unshift({
+      id: `lead_${runId}`,
+      toAgentId: agentId,
+      fromAgentId: null,
+      kind: 'lead',
+      task: run.taskLabel || compact(text.replace(/\s+/g, ' ').trim(), 180),
+      status: 'running',
+      runId,
+      createdAt: startedAt,
+      startedAt,
+      finishedAt: null,
+      durationMs: null,
+      summary: null,
+    });
+    emitTeamTask(rec);
+  }
   console.log(
     `[nexus] run ${run.runId} started · ${agent.name} · ${model.label} (${effort})${existingSession ? ' · resumed' : ''}${relay ? ` · relay/${kind} d${relayMeta.depth}` : ''}`
   );
@@ -1678,6 +1808,7 @@ export function shutdownAllRuns() {
   activeRuns.clear();
   relayQueue.length = 0;
   relayTrees.clear();
+  teamTasks.clear();
 }
 
 /** `start` decides between running now and queueing. */

@@ -1025,6 +1025,7 @@ textarea:focus-visible {
   box-shadow: 0 12px 32px rgba(13, 18, 25, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   max-width: min(560px, 46vw);
   min-width: 0;
+  overflow: hidden;
   color: #f2f6fa;
 }
 
@@ -1045,6 +1046,8 @@ textarea:focus-visible {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .project-pill__row {
@@ -1052,6 +1055,7 @@ textarea:focus-visible {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .project-pill__name {
@@ -1063,6 +1067,8 @@ textarea:focus-visible {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .project-pill__live {
@@ -1077,7 +1083,7 @@ textarea:focus-visible {
   padding: 1px 6px;
   border-radius: 99px;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .project-pill__live i {
@@ -1101,6 +1107,7 @@ textarea:focus-visible {
   cursor: pointer;
   max-width: 100%;
   min-width: 0;
+  overflow: hidden;
   text-align: left;
   transition: color 0.14s ease;
 }
@@ -5968,6 +5975,16 @@ textarea:focus-visible {
   }
 }
 
+/* The stage is narrower than the window because of the sidebar: keep the project pill readable. */
+@media (max-width: 1460px) {
+  .tool-btn span {
+    display: none;
+  }
+  .tool-btn {
+    padding: 0 10px;
+  }
+}
+
 @media (max-width: 1320px) {
   .sidebar {
     width: 274px;
@@ -7349,3 +7366,52 @@ textarea:focus-visible {
   .work-run { grid-template-columns: 30px 1fr; }
   .work-run__stop { grid-column: 2; justify-self: start; }
 }
+
+/* Team task plans and per-assignment progress inside the Work board */
+.work-teams { display: grid; gap: 10px; }
+.work-teams h3 { margin-bottom: 0; }
+.work-team {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.08), rgba(255, 255, 255, 0.025));
+  border: 1px solid rgba(167, 139, 250, 0.24);
+  display: grid;
+  gap: 8px;
+}
+.work-team[data-status="done"] {
+  border-color: rgba(94, 234, 212, 0.22);
+  background: linear-gradient(135deg, rgba(94, 234, 212, 0.06), rgba(255, 255, 255, 0.025));
+}
+.work-team__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.work-team__badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #c4b5fd; }
+.work-team[data-status="done"] .work-team__badge { color: var(--mint); }
+.work-team__lead { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #b9c8d6; }
+.work-team__status { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: rgba(251, 191, 36, 0.14); color: #fde68a; }
+.work-team__status.is-done { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; }
+.work-team__status.is-issues { background: rgba(251, 113, 133, 0.16); color: #fecdd3; }
+.work-team__count { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.work-team__title { margin: 0; font-size: 12.5px; line-height: 1.45; color: #dce6f0; }
+.work-team__progress { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.work-team__progress .work-bar { flex: 1; }
+.work-assignments { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.work-assignment { display: grid; grid-template-columns: 26px 1fr; gap: 9px; align-items: start; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.028); border: 1px solid rgba(255, 255, 255, 0.055); }
+.work-assignment.is-running { border-color: rgba(251, 191, 36, 0.22); }
+.work-assignment.is-done { opacity: 0.9; }
+.work-assignment.is-failed, .work-assignment.is-stopped { border-color: rgba(251, 113, 133, 0.24); }
+.work-assignment__avatar { padding-top: 1px; }
+.work-assignment__body { min-width: 0; display: grid; gap: 4px; }
+.work-assignment__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.work-assignment__head strong { color: #f1f7fc; }
+.work-assignment__role { color: var(--muted); font-size: 11px; }
+.work-assignment__kind { font-style: normal; padding: 1px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; background: rgba(167, 139, 250, 0.16); color: #ddd6fe; }
+.work-assign-status { padding: 1px 6px; border-radius: 5px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; background: rgba(255, 255, 255, 0.07); color: #c9d6e1; }
+.work-assign-status.is-running { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+.work-assign-status.is-done { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; }
+.work-assign-status.is-failed, .work-assign-status.is-stopped { background: rgba(251, 113, 133, 0.16); color: #fecdd3; }
+.work-assignment__time { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.work-assignment__task { margin: 0; font-size: 12px; line-height: 1.45; color: #cfdbe7; }
+.work-assignment__now { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #b9f7e7; min-width: 0; }
+.work-assignment__now.is-waiting { color: #fde68a; }
+.work-assignment__now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-assignment__result { font-size: 11px; color: #9fb4c8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-assignment__result.is-error { color: #fecdd3; }

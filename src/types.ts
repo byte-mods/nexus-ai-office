@@ -240,10 +240,38 @@ export interface Performance {
   pips: Record<string, { since: string; months: number; score: number; goal: number }>;
 }
 
+export interface TeamTaskAssignment {
+  id: string;
+  toAgentId: string;
+  fromAgentId?: string | null;
+  kind: 'lead' | 'relay' | 'reply';
+  task: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+  runId?: string | null;
+  createdAt?: number;
+  startedAt?: number | null;
+  finishedAt?: number | null;
+  durationMs?: number | null;
+  summary?: string | null;
+}
+
+export interface TeamTaskProgress {
+  id: string;
+  projectId: string;
+  leadAgentId: string;
+  task: string;
+  createdAt: number;
+  updatedAt: number;
+  leadRunId?: string | null;
+  status: 'running' | 'done' | 'issues';
+  assignments: TeamTaskAssignment[];
+}
+
 export interface ProjectDetailResponse {
   project: Project;
   chats: Record<string, ChatMessage[]>;
   activeRuns: ActiveRun[];
+  teamTasks?: TeamTaskProgress[];
 }
 
 export interface AgentDef {
