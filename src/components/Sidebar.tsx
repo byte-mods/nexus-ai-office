@@ -1,4 +1,4 @@
-import { Folder, PanelLeftClose, Plus, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react';
+import { ChevronsLeft, Folder, Plus, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react';
 import { AGENTS } from '../agents';
 import { formatRelative } from '../api';
 import type { AppConfig, ProjectSummary, ProviderStatus } from '../types';
@@ -76,8 +76,8 @@ export function Sidebar({
           <div className="eyebrow">Your studio</div>
           <h2 className="sidebar__title">Projects</h2>
         </div>
-        <button type="button" className="icon-btn icon-btn--ghost" onClick={onCollapse} title="Collapse sidebar" aria-label="Collapse sidebar">
-          <PanelLeftClose size={17} />
+        <button type="button" className="icon-btn sidebar__collapse" onClick={onCollapse} title="Collapse sidebar" aria-label="Collapse sidebar">
+          <ChevronsLeft size={16} />
         </button>
       </div>
 

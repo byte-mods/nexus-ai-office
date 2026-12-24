@@ -302,7 +302,23 @@ textarea:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 4px;
+}
+
+.sidebar__collapse {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #b9c8d7;
+}
+
+.sidebar__collapse:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
 }
 
 .eyebrow {
