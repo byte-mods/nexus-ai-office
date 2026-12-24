@@ -2,7 +2,7 @@
 
 > **Every coding-agent IDE looks like a terminal from 2009. Nexus is the opposite: a 3D office where AI agents actually clock in.**
 >
-> A real **Electron desktop app** where ten AI specialists — plus any custom employees you hire from 65 job descriptions — work from a bright, isometric 3D office. Each cubicle is a real AI agent powered by your local **Claude Code**, **Codex CLI** or **OpenCode CLI**, working directly inside the project folder you choose. They split work as a team, relay tasks to each other, take breaks, get rated every month — and yes, they can end up on a **PIP**.
+> A real **Electron desktop app** where ten AI specialists - plus any custom employees you hire from 65 job descriptions - work from a bright, isometric 3D office. Each cubicle is a real AI agent powered by your local **Claude Code**, **Codex CLI**, **OpenCode CLI** or **Gemini CLI**, working directly inside the project folder you choose. They split work as a team, relay tasks to each other, take breaks, get rated every month — and yes, they can end up on a **PIP**.
 >
 > **It's not a chat window. It's a company.**
 
@@ -40,6 +40,7 @@ Nexus turns your computer into a tiny AI company headquarters:
   - Claude models → **`claude`** CLI (`--model … --effort …`)
   - GPT models → **`codex`** CLI (`-m … -c model_reasoning_effort=…`)
   - DeepSeek / Kimi / GLM / MiniMax / Mistral / Nemotron / free OpenCode models → **`opencode`** CLI (`-m provider/model#variant`)
+  - Gemini models → **`gemini`** CLI (`--model … --output-format stream-json --yolo --skip-trust`, resume with `--resume`)
 - **Live, self-updating model catalog** — models and supported reasoning efforts are discovered from the installed CLIs and refreshed automatically (plus a manual refresh button). No hard-coded dead model lists.
 - **Elite pipelines + curated GitHub skill packs for every role**, written into each project's `.nexus/playbooks/` and included in each agent's brief.
 - **Frame Studio** — agents (Frontend, Designer, Game Designer, Composer/Director) can deliver frame-by-frame UI states, storyboards, animatics and videos. Nexus discovers them automatically and plays them frame by frame with scrubbing, keyboard stepping, thumbnails and videos.
@@ -118,7 +119,8 @@ Every specialist ships with:
 - At least one supported CLI installed and signed in (the Mac app brings them along):
   - **Codex CLI** — `codex` (`codex login status`)
   - **Claude Code** — `claude` (`claude auth status`)
-  - **OpenCode CLI** — `opencode` (`opencode auth list` / `opencode models`; Ollama Cloud or OpenCode-hosted models)
+  - **OpenCode CLI** - `opencode` (`opencode auth list` / `opencode models`; Ollama Cloud or OpenCode-hosted models)
+  - **Gemini CLI** - `gemini` (`gemini --version`; sign in with `gemini` interactively or set `GEMINI_API_KEY`; models are discovered live with `gemini models list --output-format json`)
 
 > On Windows, if PowerShell blocks `.ps1` shims (`npm.ps1 cannot be loaded`), use **Command Prompt** or `cmd /c "npm install"` / `npm.cmd install`. Nexus launches `.cmd` shims safely through `cmd.exe` with user prompts delivered over **stdin**, never interpolated into shell commands.
 
@@ -429,6 +431,7 @@ Nexus never calls a model to generate progress messages. Instead it maps real CL
 - **Codex CLI** — thread/turn/item events: file changes, shell commands, reasoning steps, MCP tools, web search, todo lists and commentary.
 - **Claude Code** — stream-json tool_use/tool_result events and partial text deltas.
 - **OpenCode CLI** — tool_use events (write/edit/read/bash/grep/…), step_finish usage and text parts.
+- **Gemini CLI** — stream-json events: `init` (session), assistant message deltas, `tool_use`/`tool_result`, warnings/errors and the final `result` with token usage.
 
 Those become compact thought-cloud steps (`write`, `run`, `read`, `search`, `plan`, `done`, `error`) and a persistent **Work log** on every reply. Characters type only while their agent is actually working.
 
@@ -443,10 +446,11 @@ The catalog is built **from your installed CLIs** and updates automatically:
 | **Codex CLI** (`codex`) | `codex debug models` (JSON catalog) → fallback `~/.codex/models_cache.json` → static defaults | `-m <model> -c model_reasoning_effort=<effort>` (supports model-specific efforts including `ultra` for GPT-5.6 Terra) |
 | **Claude Code** (`claude`) | Scans the installed native Claude binary (cached by file size/mtime) for current-generation model ids → merges curated Claude 5 models | `--model <model> --effort <effort>` |
 | **OpenCode CLI** (`opencode`) | `opencode models` for the live provider/model list + **models.dev** metadata for exact per-model effort variants (`reasoning_options`) | `-m <provider>/<model>#<variant>`; models without variants (e.g. toggle-only models or Big Pickle) send no suffix (`Default`) |
+| **Gemini CLI** (`gemini`) | `gemini models list --output-format json` (live models; static Gemini 3.5 Flash / 2.5 Pro / 3.1 Flash Lite / Auto fallback) | `--model <model>`; Gemini CLI chooses its own thinking budget |
 
 - **Auto refresh:** catalog TTL is 90 seconds; the renderer also re-checks on window focus and every 2 minutes. The **refresh** icon in the sidebar's *CLI connections* card forces a live refresh of CLIs, models, efforts and auth status.
-- **Persistence/fallback:** the last good catalog snapshot and models.dev metadata are cached in `<storage>/catalog/`, so models/efforts from previous sessions remain valid offline. Static fallbacks ship for all three CLIs.
-- **CLI selector:** in the agent panel pick **Codex CLI**, **Claude Code** or **OpenCode CLI**, then a model from that CLI, then an effort actually supported by that model. The displayed CLI command updates live.
+- **Persistence/fallback:** the last good catalog snapshot and models.dev metadata are cached in `<storage>/catalog/`, so models/efforts from previous sessions remain valid offline. Static fallbacks ship for all four CLIs.
+- **CLI selector:** in the agent panel pick **Codex CLI**, **Claude Code**, **OpenCode CLI** or **Gemini CLI**, then a model from that CLI, then an effort actually supported by that model. The displayed CLI command updates live.
 
 Example efforts discovered on the development machine:
 

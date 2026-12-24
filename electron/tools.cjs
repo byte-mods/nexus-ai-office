@@ -18,6 +18,7 @@ const SIGN_IN = {
   codex: ['codex', 'login'],
   claude: ['claude', 'auth', 'login'],
   opencode: ['opencode', 'auth', 'login'],
+  gemini: ['gemini'],
 };
 
 function onPath(name) {

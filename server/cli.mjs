@@ -113,6 +113,64 @@ export function spawnAgentCli(cli, args, options) {
   return spawn(spec.command, spec.args, spec.options);
 }
 
+/** Read Gemini CLI's own auth state: env vars, settings.json auth type, OAuth creds or API key. */
+function geminiAuthState() {
+  const env = process.env;
+  const base = env.GEMINI_CLI_HOME || os.homedir();
+  const home = path.join(base, '.gemini');
+  const readJson = (file) => {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const settings = readJson(path.join(home, 'settings.json')) || {};
+  const authCfg = settings.security?.auth || {};
+  let hasStoredCreds = false;
+  try {
+    hasStoredCreds = fs.statSync(path.join(home, 'gemini-credentials.json')).size > 0;
+  } catch {
+    /* no encrypted credential store */
+  }
+  const envAuth =
+    env.GOOGLE_GENAI_USE_GCA === 'true'
+      ? 'oauth-personal'
+      : env.GOOGLE_GENAI_USE_VERTEXAI === 'true'
+        ? 'vertex-ai'
+        : env.GOOGLE_GEMINI_BASE_URL
+          ? 'gateway'
+          : env.GEMINI_API_KEY
+            ? 'gemini-api-key'
+            : env.CLOUD_SHELL === 'true' || env.GEMINI_CLI_USE_COMPUTE_ADC === 'true'
+              ? 'compute-default-credentials'
+              : null;
+  const authType = authCfg.selectedType || envAuth;
+  if (!authType) return { authenticated: false, note: 'Sign in required' };
+  if (authCfg.useExternal) return { authenticated: true, note: 'Configured' };
+  if (authType === 'gemini-api-key') {
+    const key = env.GEMINI_API_KEY || env.GOOGLE_API_KEY || settings.apiKey || authCfg.apiKey || '';
+    return key || hasStoredCreds ? { authenticated: true, note: 'Signed in' } : { authenticated: false, note: 'API key missing' };
+  }
+  if (authType === 'oauth-personal') {
+    const creds = readJson(path.join(home, 'oauth_creds.json'));
+    const accounts = readJson(path.join(home, 'google_accounts.json'));
+    const hasCreds = Boolean(creds && (creds.refresh_token || creds.access_token));
+    const hasAccount = Boolean(accounts && accounts.active);
+    const hasEnvToken = Boolean(env.GOOGLE_CLOUD_ACCESS_TOKEN);
+    return hasCreds || hasAccount || hasStoredCreds || hasEnvToken
+      ? { authenticated: true, note: 'Signed in' }
+      : { authenticated: false, note: 'Sign in required' };
+  }
+  if (authType === 'vertex-ai') {
+    const ok = Boolean(env.GOOGLE_CLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT_ID || env.GOOGLE_APPLICATION_CREDENTIALS);
+    return ok ? { authenticated: true, note: 'Signed in' } : { authenticated: false, note: 'Vertex AI credentials missing' };
+  }
+  if (authType === 'gateway') return { authenticated: true, note: 'Gateway ready' };
+  if (authType === 'compute-default-credentials' || authType === 'cloud-shell') return { authenticated: true, note: 'Configured' };
+  return { authenticated: true, note: 'Configured' };
+}
+
 let providerCache = { at: 0, data: null };
 
 export function detectProviders(force = false) {
@@ -172,6 +230,10 @@ export function detectProviders(force = false) {
         }
         base.authenticated = hasStored || modelsOk;
         base.note = base.authenticated ? (hasStored ? 'Signed in' : 'Models ready') : 'Sign in required';
+      } else if (provider.id === 'gemini') {
+        const auth = geminiAuthState();
+        base.authenticated = auth.authenticated;
+        base.note = auth.note;
       } else {
         const auth = runCliSync(provider.cli, ['login', 'status'], { timeout: 12000 });
         const text = `${auth.stdout || ''}\n${auth.stderr || ''}`;

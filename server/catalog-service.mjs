@@ -455,6 +455,88 @@ function discoverOpenCodeModels() {
   return { models: final, source: 'cli' };
 }
 
+/* ----------------------------- Gemini (Google) ----------------------------- */
+
+const GEMINI_ORDER = ['gemini-3.5-flash', 'gemini-2.5-pro', 'gemini-3.1-flash-lite', 'auto'];
+const GEMINI_META = {
+  'gemini-3.5-flash': { family: 'Gemini 3.5', tag: 'Fast', description: 'Fast Gemini model for coding, tools and long-context work via Gemini CLI.' },
+  'gemini-2.5-pro': { family: 'Gemini 2.5', tag: 'Pro', description: 'Deep reasoning and large-context coding via Gemini CLI.' },
+  'gemini-3.1-flash-lite': { family: 'Gemini 3.1', tag: 'Light', description: 'Lightweight, low-latency Gemini model for quick everyday tasks.' },
+  auto: { family: 'Gemini', tag: 'Auto', description: 'Let Gemini CLI decide the best model for the task.' },
+};
+
+function staticGemini() {
+  return STATIC_MODELS.filter((m) => m.provider === 'gemini').map((m) => ({
+    ...m,
+    group: 'Google',
+    efforts: ['default'],
+    defaultEffort: 'default',
+  }));
+}
+
+function discoverGeminiModels() {
+  const staticList = staticGemini();
+  const curated = Object.fromEntries(staticList.map((m) => [m.modelArg, m]));
+  let rows = null;
+  try {
+    const res = runCliSync('gemini', ['models', 'list', '--output-format', 'json'], { timeout: 25000 });
+    const raw = res.ok ? res.stdout || '' : '';
+    const start = raw.indexOf('[');
+    if (start >= 0) {
+      const parsed = JSON.parse(raw.slice(start));
+      if (Array.isArray(parsed)) rows = parsed;
+    }
+  } catch {
+    rows = null;
+  }
+  if (!rows || !rows.length) return { models: staticList, source: 'fallback' };
+
+  const byArg = new Map();
+  for (const row of rows) {
+    const id = String(row?.modelId || row?.id || '').trim();
+    if (!id) continue;
+    const known = curated[id];
+    const meta = GEMINI_META[id] || {};
+    const label = known?.label || row.displayName || row.name || id;
+    const lower = id.toLowerCase();
+    const tag = known?.tag || meta.tag || (lower.includes('lite') ? 'Light' : lower.includes('pro') ? 'Pro' : 'Fast');
+    byArg.set(id, {
+      id: `gemini:${id}`,
+      provider: 'gemini',
+      modelArg: id,
+      label,
+      family: known?.family || meta.family || 'Gemini',
+      tag,
+      description: known?.description || row.description || meta.description || `${label} via Gemini CLI.`,
+      efforts: ['default'],
+      defaultEffort: 'default',
+      group: 'Google',
+      recommended: id === 'gemini-3.5-flash',
+    });
+  }
+  if (!byArg.size) return { models: staticList, source: 'fallback' };
+
+  const ordered = [];
+  const used = new Set();
+  for (const id of GEMINI_ORDER) {
+    if (byArg.has(id)) {
+      ordered.push(byArg.get(id));
+      used.add(id);
+    }
+  }
+  for (const [id, m] of byArg) {
+    if (!used.has(id)) ordered.push(m);
+  }
+  for (const m of staticList) {
+    if (!ordered.some((x) => x.id === m.id)) ordered.push(m);
+  }
+  if (!ordered.some((m) => m.recommended)) {
+    const pref = ordered.find((m) => m.modelArg === 'gemini-3.5-flash') || ordered.find((m) => m.modelArg !== 'auto') || ordered[0];
+    if (pref) pref.recommended = true;
+  }
+  return { models: ordered, source: 'cli' };
+}
+
 /* ----------------------------- Public API ----------------------------- */
 
 /** Synchronously build (or return cached) live model catalog from installed CLIs. */
@@ -465,11 +547,12 @@ export function getCatalogModels({ refresh = false } = {}) {
   const codex = discoverCodexModels();
   const claude = discoverClaudeModels();
   const opencode = discoverOpenCodeModels();
-  const models = [...codex.models, ...claude.models, ...opencode.models];
+  const gemini = discoverGeminiModels();
+  const models = [...codex.models, ...claude.models, ...opencode.models, ...gemini.models];
   cache = {
     at: now,
     models,
-    sources: { codex: codex.source, claude: claude.source, opencode: opencode.source },
+    sources: { codex: codex.source, claude: claude.source, opencode: opencode.source, gemini: gemini.source },
     providers: detectProviders(refresh),
   };
   seedModels = models;

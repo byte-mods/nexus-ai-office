@@ -27,6 +27,14 @@ export const PROVIDERS = {
     accent: '#8b9cff',
     blurb: 'Ollama Cloud & OpenCode models via the local opencode CLI',
   },
+  gemini: {
+    id: 'gemini',
+    name: 'Gemini CLI',
+    vendor: 'Google',
+    cli: 'gemini',
+    accent: '#4285f4',
+    blurb: 'Gemini models via the local gemini CLI',
+  },
 };
 
 export const EFFORTS = [
@@ -226,6 +234,51 @@ export const MODELS = [
     family: 'OpenCode',
     tag: 'Free',
     description: 'Free OpenCode-hosted model for quick everyday tasks.',
+    efforts: ['default'],
+    defaultEffort: 'default',
+  },
+  {
+    id: 'gemini:gemini-3.5-flash',
+    provider: 'gemini',
+    modelArg: 'gemini-3.5-flash',
+    label: 'Gemini 3.5 Flash',
+    family: 'Gemini 3.5',
+    tag: 'Fast',
+    description: 'Fast Gemini model for coding, tools and long-context work via Gemini CLI.',
+    efforts: ['default'],
+    defaultEffort: 'default',
+    recommended: true,
+  },
+  {
+    id: 'gemini:gemini-2.5-pro',
+    provider: 'gemini',
+    modelArg: 'gemini-2.5-pro',
+    label: 'Gemini 2.5 Pro',
+    family: 'Gemini 2.5',
+    tag: 'Pro',
+    description: 'Deep reasoning and large-context coding via Gemini CLI.',
+    efforts: ['default'],
+    defaultEffort: 'default',
+  },
+  {
+    id: 'gemini:gemini-3.1-flash-lite',
+    provider: 'gemini',
+    modelArg: 'gemini-3.1-flash-lite',
+    label: 'Gemini 3.1 Flash Lite',
+    family: 'Gemini 3.1',
+    tag: 'Light',
+    description: 'Lightweight, low-latency Gemini model for quick everyday tasks.',
+    efforts: ['default'],
+    defaultEffort: 'default',
+  },
+  {
+    id: 'gemini:auto',
+    provider: 'gemini',
+    modelArg: 'auto',
+    label: 'Gemini Auto',
+    family: 'Gemini',
+    tag: 'Auto',
+    description: 'Let Gemini CLI decide the best model for the task.',
     efforts: ['default'],
     defaultEffort: 'default',
   },
@@ -985,6 +1038,9 @@ export function cliPreview(modelId, effort) {
   }
   if (model.provider === 'opencode') {
     return `opencode run --auto -m ${model.modelArg}${effort && effort !== 'default' ? `#${effort}` : ''}`;
+  }
+  if (model.provider === 'gemini') {
+    return `gemini --model ${model.modelArg} --output-format stream-json`;
   }
   return `codex exec -m ${model.modelArg} -c model_reasoning_effort=${effort}`;
 }

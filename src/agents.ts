@@ -15,8 +15,8 @@ export const AGENT_MAP = RAW_AGENT_MAP as Record<string, AgentDef>;
 export const EFFORTS = RAW_EFFORTS as EffortDef[];
 export const MODELS = RAW_MODELS as ModelDef[];
 export const MODEL_MAP = RAW_MODEL_MAP as Record<string, ModelDef>;
-export const PROVIDERS = RAW_PROVIDERS as Record<'codex' | 'claude' | 'opencode', ProviderMeta>;
-export const PROVIDER_ORDER: Array<'codex' | 'claude' | 'opencode'> = ['codex', 'claude', 'opencode'];
+export const PROVIDERS = RAW_PROVIDERS as Record<'codex' | 'claude' | 'opencode' | 'gemini', ProviderMeta>;
+export const PROVIDER_ORDER: Array<'codex' | 'claude' | 'opencode' | 'gemini'> = ['codex', 'claude', 'opencode', 'gemini'];
 export const cliPreview = rawCliPreview as (modelId: string, effort: string) => string;
 export const fallbackEffort = rawFallbackEffort as (modelId: string, current?: string | null) => string;
 
@@ -25,6 +25,7 @@ export function cliPreviewModel(model: ModelDef | null | undefined, effort: stri
   if (!model) return '';
   if (model.provider === 'claude') return `claude -p --model ${model.modelArg} --effort ${effort}`;
   if (model.provider === 'opencode') return `opencode run --auto -m ${model.modelArg}${effort && effort !== 'default' ? `#${effort}` : ''}`;
+  if (model.provider === 'gemini') return `gemini --model ${model.modelArg} --output-format stream-json`;
   return `codex exec -m ${model.modelArg} -c model_reasoning_effort=${effort}`;
 }
 

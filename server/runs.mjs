@@ -648,6 +648,150 @@ function handleOpenCodeEvent(run, project, ev) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Gemini CLI (stream-json) event handling                             */
+/* ------------------------------------------------------------------ */
+
+function normalizeGeminiUsage(stats) {
+  if (!stats || typeof stats !== 'object') return null;
+  return {
+    inputTokens: Number(stats.input_tokens || 0),
+    outputTokens: Number(stats.output_tokens || 0),
+    cachedInputTokens: Number(stats.cached || 0),
+    totalTokens: Number(stats.total_tokens || 0),
+    toolCalls: Number(stats.tool_calls || 0),
+    durationMs: Number(stats.duration_ms || 0),
+  };
+}
+
+function geminiToolThought(project, toolName, args) {
+  const name = String(toolName || 'tool').toLowerCase();
+  const input = args && typeof args === 'object' ? args : {};
+  const file = input.file_path || input.path || input.dir_path || input.absolute_path || '';
+  const rel = relativeLabel(project.folder, file);
+  switch (name) {
+    case 'write_file':
+      return { kind: 'write', start: `Writing ${rel}…`, done: `Saved ${rel} — moving on`, fail: `Couldn't write ${rel} — checking why` };
+    case 'replace':
+    case 'edit':
+      return { kind: 'write', start: `Editing ${rel}…`, done: `Updated ${rel} — moving on`, fail: `Edit failed on ${rel} — adjusting` };
+    case 'read_file':
+      return { kind: 'read', start: `Reading ${rel}…`, done: `Read ${rel} — moving on`, fail: `Couldn't read ${rel}` };
+    case 'read_many_files':
+      return { kind: 'read', start: 'Reading workspace files…', done: 'Read workspace files — moving on', fail: 'Could not read the workspace files' };
+    case 'glob':
+      return { kind: 'search', start: 'Scanning the workspace files…', done: 'Files scanned — moving on', fail: 'File scan failed — adjusting' };
+    case 'grep_search':
+    case 'search_file_content':
+      return {
+        kind: 'search',
+        start: `Searching the code for "${compact(input.pattern || '…', 24)}"…`,
+        done: 'Search complete — moving on',
+        fail: 'Search failed — adjusting',
+      };
+    case 'list_directory':
+      return { kind: 'search', start: `Listing ${rel}…`, done: `Listed ${rel} — moving on`, fail: `Couldn't list ${rel}` };
+    case 'run_shell_command':
+    case 'shell':
+    case 'bash': {
+      const sum = summarizeCommand(input.command || '');
+      return { kind: 'run', start: `${sum.label}…`, done: sum.done, fail: sum.fail };
+    }
+    case 'google_web_search':
+    case 'web_fetch':
+      return { kind: 'search', start: 'Researching on the web…', done: 'Research done — moving on', fail: 'Web research failed — adjusting' };
+    case 'write_todos':
+      return { kind: 'plan', start: 'Updating the task checklist…', done: 'Checklist updated — moving on', fail: 'Checklist update failed' };
+    case 'enter_plan_mode':
+    case 'exit_plan_mode':
+      return { kind: 'plan', start: 'Planning the next steps…', done: 'Plan ready — moving on', fail: 'Planning step hit a snag' };
+    case 'activate_skill':
+      return {
+        kind: 'think',
+        start: `Using the ${compact(input.name || input.skill || 'skill', 26)} playbook…`,
+        done: 'Playbook applied — moving on',
+        fail: 'Playbook step hit a snag — adjusting',
+      };
+    case 'save_memory':
+      return { kind: 'think', start: 'Saving project memory…', done: 'Project memory saved — moving on', fail: 'Could not save project memory' };
+    case 'update_topic':
+      return { kind: 'plan', start: 'Updating the plan…', done: 'Plan updated — moving on', fail: 'Plan update failed' };
+    case 'tracker_create_task':
+    case 'tracker_update_task':
+    case 'tracker_get_task':
+    case 'tracker_list_tasks':
+    case 'tracker_add_dependency':
+    case 'tracker_visualize':
+      return { kind: 'plan', start: 'Updating the task tracker…', done: 'Tracker updated — moving on', fail: 'Tracker step failed' };
+    default: {
+      const friendly = name.replace(/_/g, ' ');
+      return { kind: 'run', start: `Using ${compact(friendly, 28)}…`, done: `Used ${compact(friendly, 26)} — moving on`, fail: `${compact(friendly, 26)} failed — adjusting` };
+    }
+  }
+}
+
+function handleGeminiToolUse(run, project, ev) {
+  const id = String(ev.tool_id || `anon_${ev.tool_name || 'tool'}_${(run.anonToolSeq = (run.anonToolSeq || 0) + 1)}`);
+  if (run.toolsSeen.has(id)) return;
+  run.toolsSeen.add(id);
+  const info = geminiToolThought(project, ev.tool_name, ev.parameters);
+  run.pendingTools.set(id, info);
+  addThought(run, info.kind, info.start);
+}
+
+function handleGeminiToolResult(run, ev) {
+  const id = ev.tool_id;
+  const info = run.pendingTools.get(id);
+  if (info) run.pendingTools.delete(id);
+  const failed = ev.status === 'error' || ev.status === 'failed';
+  addThought(run, failed ? 'error' : 'done', failed ? info?.fail || 'A tool step failed — adjusting' : info?.done || 'Step finished — moving on');
+}
+
+function handleGeminiEvent(run, project, ev) {
+  if (!ev || !ev.type) return;
+  switch (ev.type) {
+    case 'init':
+      if (ev.session_id) run.sessionId = String(ev.session_id);
+      return;
+    case 'message': {
+      if (ev.role === 'assistant' && typeof ev.content === 'string' && ev.content) {
+        appendDelta(run, ev.content);
+      }
+      return;
+    }
+    case 'tool_use':
+      handleGeminiToolUse(run, project, ev);
+      return;
+    case 'tool_result':
+      handleGeminiToolResult(run, ev);
+      return;
+    case 'error': {
+      const msg = String(ev.message || 'Gemini CLI reported an error.');
+      if (ev.severity === 'error') {
+        run.errorText = msg;
+        addThought(run, 'error', 'Hit a snag — checking the error…');
+      }
+      return;
+    }
+    case 'result': {
+      flushDelta(run);
+      run.usage = normalizeGeminiUsage(ev.stats) || run.usage;
+      const failed = ev.status === 'error' || ev.status === 'failed';
+      if (failed) {
+        run.errorText = String(ev.error?.message || run.errorText || 'Gemini CLI reported an error.');
+      } else {
+        run.completedNormally = true;
+        run.errorText = '';
+        run.finalText = run.text.trim();
+        run.lastAgentMessage = run.finalText;
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Agent-to-agent relay engine                                         */
 /* ------------------------------------------------------------------ */
 
@@ -921,6 +1065,11 @@ function buildInvocation(model, effort, sessionId) {
     if (sessionId) args.push('--session', sessionId);
     return { cli: 'opencode', args };
   }
+  if (model.provider === 'gemini') {
+    const args = ['--output-format', 'stream-json', '--model', model.modelArg, '--yolo', '--skip-trust'];
+    if (sessionId) args.push('--resume', sessionId);
+    return { cli: 'gemini', args };
+  }
   if (model.provider === 'codex') {
     const args = sessionId
       ? [
@@ -1026,6 +1175,7 @@ function launchRun(run, project, agent, prompt) {
         FORCE_COLOR: '0',
         NEXUS_PROJECT_ID: project.id,
         NEXUS_AGENT_ID: run.agentId,
+        ...(run.model.provider === 'gemini' ? { GEMINI_CLI_TRUST_WORKSPACE: 'true' } : {}),
         ...runTags(run.runId),
         ...(approvalSecret ? { NEXUS_APPROVAL_SECRET: approvalSecret } : {}),
       },
@@ -1084,6 +1234,7 @@ function launchRun(run, project, agent, prompt) {
     try {
       if (run.model.provider === 'codex') handleCodexEvent(run, project, ev);
       else if (run.model.provider === 'opencode') handleOpenCodeEvent(run, project, ev);
+      else if (run.model.provider === 'gemini') handleGeminiEvent(run, project, ev);
       else handleClaudeEvent(run, project, ev);
     } catch (err) {
       console.warn('[nexus] event parse error:', err.message);
@@ -1112,6 +1263,9 @@ function friendlyError(detail, providerId) {
   const lower = String(detail || '').toLowerCase();
   if (providerId === 'claude' && /(oauth_org_not_allowed|subscription|billing|payment|credit|permission_error|403)/.test(lower)) {
     return `Claude Code is signed in, but Anthropic refused this call (billing, plan or organization restriction). Check \`claude auth status\` and your plan billing, or switch this agent to a GPT model in the panel.`;
+  }
+  if (providerId === 'gemini' && /(set an auth method|gemini_api_key|google_genai_use|google_api_key|auth method|not authenticated|login required|sign in|oauth)/.test(lower)) {
+    return `Gemini CLI is not signed in. Run \`gemini\` in a terminal and choose an auth method (or set \`GEMINI_API_KEY\`), then retry or switch this agent to another model in the panel.`;
   }
   if (/(not logged in|please log in|login required|unauthorized|invalid api key|authentication)/.test(lower)) {
     return `The ${provider.name} CLI doesn't seem to be signed in. Run \`${provider.cli} auth\` or \`${provider.cli} login\` in a terminal, then retry.`;
@@ -1343,10 +1497,11 @@ export function startAgentRun(project, agentId, { runId = newId('run'), message,
   }
   const status = providerStatus(providerDef.id);
   if (status && status.installed && !status.authenticated) {
-    throw new HttpError(
-      400,
-      `${providerDef.name} is not signed in. Run \`${providerDef.cli} auth\` (or \`${providerDef.cli} login\`) in a terminal, then try again or switch models.`
-    );
+    const how =
+      providerDef.id === 'gemini'
+        ? 'Run `gemini` in a terminal and complete sign-in (or set GEMINI_API_KEY)'
+        : `Run \`${providerDef.cli} auth\` (or \`${providerDef.cli} login\`) in a terminal`;
+    throw new HttpError(400, `${providerDef.name} is not signed in. ${how}, then try again or switch models.`);
   }
 
   // Reuse the CLI session for this provider (if any) so role/project context is sent only once.

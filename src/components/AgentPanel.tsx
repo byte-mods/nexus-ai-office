@@ -799,7 +799,7 @@ export function AgentPanel({
         )}
         {effortHint && (
           <div className="config-note">
-            {effortHint} · set in the CLI itself ({currentCli === 'codex' ? '-c model_reasoning_effort' : currentCli === 'claude' ? '--effort' : '-m model#variant'}).
+            {effortHint} · set in the CLI itself ({currentCli === 'codex' ? '-c model_reasoning_effort' : currentCli === 'claude' ? '--effort' : currentCli === 'gemini' ? '--model' : '-m model#variant'}).
           </div>
         )}
       </div>

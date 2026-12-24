@@ -78,11 +78,12 @@ try {
       codex: by('codex').map((m) => ({ id: m.id, efforts: m.efforts })),
       claude: by('claude').map((m) => m.modelArg),
       opencodeCount: by('opencode').length,
+      geminiCount: by('gemini').length,
       deepseek: by('opencode').find((m) => m.modelArg === 'ollama-cloud/deepseek-v4.1-flash:1214'),
       bigPickle: by('opencode').find((m) => m.modelArg === 'opencode/big-pickle'),
     };
   });
-  check('Live catalog discovers models from all 3 CLIs', catalogInfo.total >= 50 && catalogInfo.codex.length >= 4 && catalogInfo.claude.length >= 8 && catalogInfo.opencodeCount >= 30, JSON.stringify({ total: catalogInfo.total, codex: catalogInfo.codex.length, claude: catalogInfo.claude.length, opencode: catalogInfo.opencodeCount }));
+  check('Live catalog discovers models from all 4 CLIs (Codex, Claude, OpenCode, Gemini)', catalogInfo.total >= 50 && catalogInfo.codex.length >= 4 && catalogInfo.claude.length >= 8 && catalogInfo.opencodeCount >= 30 && catalogInfo.geminiCount >= 4, JSON.stringify({ total: catalogInfo.total, codex: catalogInfo.codex.length, claude: catalogInfo.claude.length, opencode: catalogInfo.opencodeCount, gemini: catalogInfo.geminiCount }));
   check('Codex efforts include ultra for GPT-5.6 Terra', catalogInfo.codex.find((m) => m.id === 'codex:gpt-5.6-terra')?.efforts.includes('ultra'));
   check('OpenCode efforts follow models.dev (DeepSeek low/high/max, Big Pickle default-only)', JSON.stringify(catalogInfo.deepseek.efforts) === JSON.stringify(['default', 'low', 'high', 'max']) && JSON.stringify(catalogInfo.bigPickle.efforts) === JSON.stringify(['default']), `deepseek=${catalogInfo.deepseek.efforts.join('/')} pickle=${catalogInfo.bigPickle.efforts.join('/')}`);
 

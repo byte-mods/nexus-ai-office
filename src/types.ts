@@ -291,7 +291,7 @@ export interface AgentDef {
   charter: string;
 }
 
-export type ProviderId = 'codex' | 'claude' | 'opencode';
+export type ProviderId = 'codex' | 'claude' | 'opencode' | 'gemini';
 
 export interface ModelDef {
   id: string;
