@@ -777,7 +777,7 @@ export async function startNexusServer({
       close: async () => {
         clearInterval(sse.heartbeat);
         sse.closeAll();
-        shutdownAllRuns();
+        await shutdownAllRuns();
         await stopAllLeftovers();
         try {
           await vite.close();
@@ -826,7 +826,7 @@ export async function startNexusServer({
     close: async () => {
       clearInterval(sse.heartbeat);
       sse.closeAll();
-      shutdownAllRuns();
+      await shutdownAllRuns();
       await stopAllLeftovers();
       const closed = new Promise((resolve) => httpServer.close(() => resolve()));
       httpServer.closeAllConnections?.();

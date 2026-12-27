@@ -410,7 +410,7 @@ export function controlGoal(project, { action, note }) {
     goal.guidance.push(text);
     log(goal, `You: ${text}`);
   } else if (action === 'pause') {
-    if (goal.status === 'active') pause(goal, 'You paused the team. Runs already under way finish.');
+    if (goal.status === 'active') pause(goal, 'You paused the team. Runs in progress were stopped.');
   } else if (action === 'resume') {
     resume(project, goal, text);
   } else if (action === 'stop') {
@@ -420,7 +420,8 @@ export function controlGoal(project, { action, note }) {
   clearTimeout(retryTimers.get(project.id));
   retryTimers.delete(project.id);
   commit(project, goal);
-  if (action === 'stop') {
+  if (action === 'stop' || action === 'pause') {
+    // Pausing must free the CLIs right away, not wait for in-flight runs to finish.
     for (const a of teamOf(project)) if (getActiveRun(project.id, a.id)?.goal?.id === goal.id) stopAgentRun(project.id, a.id);
   }
   pumpGoal(project);

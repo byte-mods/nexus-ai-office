@@ -7,6 +7,38 @@ import { PROVIDERS } from '../shared/catalog.js';
 const isWin = process.platform === 'win32';
 const cliPathCache = new Map();
 
+/**
+ * GUI apps launched from Finder/Dock get a minimal PATH
+ * (/usr/bin:/bin:/usr/sbin:/sbin), so `which` cannot see Homebrew, npm or
+ * user-local CLIs even though they work in a terminal. Search the usual
+ * install folders as a fallback.
+ */
+function fallbackCliDirs() {
+  const home = os.homedir();
+  return [
+    process.env.OPENCODE_INSTALL_DIR,
+    path.join(home, '.opencode', 'bin'),
+    path.join(home, '.local', 'bin'),
+    path.join(home, '.cargo', 'bin'),
+    path.join(home, '.npm-global', 'bin'),
+    path.join(home, 'bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+  ].filter(Boolean);
+}
+
+/** Child env for CLIs: GUI apps have a minimal PATH, but codex/claude are
+ *  `#!/usr/bin/env node` scripts and need Homebrew/user bins on PATH too. */
+function cliEnv(extra = {}) {
+  const current = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const merged = [...current];
+  for (const dir of fallbackCliDirs()) {
+    if (!merged.includes(dir)) merged.push(dir);
+  }
+  return { ...process.env, PATH: merged.join(path.delimiter), NO_COLOR: '1', FORCE_COLOR: '0', ...extra };
+}
+
 /** Quote a single argument for cmd.exe. All arguments we pass are server-controlled. */
 function quoteWinArg(arg) {
   const s = String(arg);
@@ -40,8 +72,26 @@ export function findCli(cli) {
       candidates.sort((a, b) => score(b) - score(a));
       found = candidates[0] || null;
     } else {
-      const res = spawnSync('which', [cli], { encoding: 'utf8', timeout: 8000 });
-      found = (res.stdout || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || null;
+      try {
+        const res = spawnSync('which', [cli], { encoding: 'utf8', timeout: 8000 });
+        found = (res.stdout || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || null;
+      } catch {
+        found = null;
+      }
+      if (!found) {
+        for (const dir of fallbackCliDirs()) {
+          const candidate = path.join(dir, cli);
+          try {
+            if (fs.statSync(candidate).isFile()) {
+              fs.accessSync(candidate, fs.constants.X_OK);
+              found = candidate;
+              break;
+            }
+          } catch {
+            /* keep looking */
+          }
+        }
+      }
     }
   } catch {
     found = null;
@@ -65,7 +115,9 @@ export function spawnSpec(cli, args, options = {}) {
       options: { windowsVerbatimArguments: true, windowsHide: true, ...options },
     };
   }
-  return { command: exe, args, options: { windowsHide: true, ...options } };
+  const opts = { windowsHide: true, ...options };
+  opts.env = cliEnv(options.env || {});
+  return { command: exe, args, options: opts };
 }
 
 /** Synchronous CLI call used for health/auth checks. */
@@ -82,7 +134,7 @@ export function runCliSync(cli, args, { timeout = 15000 } = {}) {
           encoding: 'utf8',
           timeout,
           cwd: os.homedir(),
-          env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+          env: cliEnv(),
         },
       }
     : {
@@ -93,7 +145,7 @@ export function runCliSync(cli, args, { timeout = 15000 } = {}) {
           encoding: 'utf8',
           timeout,
           cwd: os.homedir(),
-          env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+          env: cliEnv(),
         },
       };
   const res = spawnSync(spec.command, spec.args, spec.options);
@@ -255,32 +307,56 @@ export function providerStatus(id) {
 }
 
 /** Kill a CLI process and all of its children (cmd shim -> node -> agent). */
-export function killProcessTree(child) {
-  if (!child || child.exitCode !== null) return;
+export function killProcessTree(child, { force = false, graceMs = 2500 } = {}) {
+  if (!child || !child.pid) return Promise.resolve();
   const pid = child.pid;
-  if (!pid) return;
-  try {
-    if (isWin) {
-      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-    } else {
-      try {
-        process.kill(-pid, 'SIGTERM');
-      } catch {
-        child.kill('SIGTERM');
-      }
-      setTimeout(() => {
-        try {
-          process.kill(-pid, 'SIGKILL');
-        } catch {
-          /* already gone */
-        }
-      }, 2500).unref?.();
+  if (isWin) {
+    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    return Promise.resolve();
+  }
+  // Runs are spawned detached, so the child is a process-group leader. Kill the
+  // whole group even if the direct child already exited: OpenCode helpers can
+  // outlive the CLI. `force` waits briefly, then SIGKILLs, so app quit does not
+  // finish before the processes are really gone.
+  const groupAlive = () => {
+    try {
+      process.kill(-pid, 0);
+      return true;
+    } catch {
+      return false;
     }
+  };
+  try {
+    process.kill(-pid, 'SIGTERM');
   } catch {
     try {
-      child.kill();
+      if (child.exitCode === null) child.kill('SIGTERM');
     } catch {
-      /* ignore */
+      /* already gone */
     }
   }
+  const hardKill = () => {
+    if (!groupAlive()) return;
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
+  };
+  if (!force) {
+    setTimeout(hardKill, graceMs).unref?.();
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const deadline = Date.now() + Math.min(graceMs, 1500);
+    const tick = () => {
+      if (!groupAlive() || Date.now() >= deadline) {
+        hardKill();
+        resolve();
+        return;
+      }
+      setTimeout(tick, 75);
+    };
+    tick();
+  });
 }

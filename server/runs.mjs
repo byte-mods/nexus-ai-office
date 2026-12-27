@@ -1158,7 +1158,10 @@ function buildInvocation(model, effort, sessionId) {
   if (model.provider === 'opencode') {
     // OpenCode variants are model-specific. "default" sends no variant suffix so the CLI decides.
     const modelRef = effort && effort !== 'default' ? `${model.modelArg}#${effort}` : model.modelArg;
-    const args = ['run', '--auto', '--format', 'json', '-m', modelRef];
+    // --standalone keeps the run inside this child's process group. Without it
+    // the CLI hands the prompt to the shared background service, so stopping
+    // or closing Nexus kills only the client and the run keeps going.
+    const args = ['run', '--standalone', '--auto', '--format', 'json', '-m', modelRef];
     if (sessionId) args.push('--session', sessionId);
     return { cli: 'opencode', args };
   }
@@ -1351,6 +1354,9 @@ function launchRun(run, project, agent, prompt) {
   });
 
   child.on('close', (code, signal) => {
+    // The CLI may exit while a helper it started is still in its process
+    // group (OpenCode's private server). Clean up before finalizing.
+    killProcessTree(child);
     finalizeRun(run, project, agent, { code, signal });
   });
 }
@@ -1797,18 +1803,20 @@ export function stopRunsForProject(projectId) {
   }
 }
 
-export function shutdownAllRuns() {
+export async function shutdownAllRuns() {
+  const waits = [];
   for (const run of [...activeRuns.values()]) {
     run.stopRequested = true;
     run.finished = true;
     if (run.timeoutTimer) clearInterval(run.timeoutTimer);
     if (run.deltaTimer) clearTimeout(run.deltaTimer);
-    if (run.child) killProcessTree(run.child);
+    if (run.child) waits.push(killProcessTree(run.child, { force: true }));
   }
   activeRuns.clear();
   relayQueue.length = 0;
   relayTrees.clear();
   teamTasks.clear();
+  await Promise.all(waits);
 }
 
 /** `start` decides between running now and queueing. */
