@@ -51,7 +51,7 @@ async function office(plan, quality) {
 }
 const over = (o) => async () => {
   const g = await o.gate();
-  return g && g.status !== 'active' && g;
+  return g && g.phase === 'over' && g;
 };
 const pass = { verdict: 'pass', score: 9, looked_at: ['fire.json'], issues: [] };
 const fix = { verdict: 'fix', score: 4, looked_at: ['fire.json'], issues: [{ what: 'Too dark at night', where: 'fire.json', fix: 'Raise the brightness' }] };
@@ -74,9 +74,13 @@ test('a measured fault goes back, then a colleague asks for more, then it passes
   await call(`${o.at}/agents/game-designer/run`, { message: 'Make a campfire' });
   await o.until(() => o.gate());
   assert.equal((await o.waiting()).length, 0, 'the founder is not asked before the check is over');
-  assert.ok((await call(`${o.at}/agents/game-designer/run`, { message: 'Another one' })).queued, 'new work waits for the check');
+  const queued = (await call(`${o.at}/agents/game-designer/run`, { message: 'Another one' })).queued;
+  assert.ok(queued, 'new work waits for the check');
+  // Drop it while the check runs: left queued it would start the instant the gate
+  // finishes and replace the gate this assertion is about (a polling race).
+  await call(`${o.at}/agents/game-designer/queue/${queued.id}`, null, 'DELETE');
   const gate = await o.until(over(o));
-  assert.deepEqual([gate.status, gate.round, gate.scores], ['passed', 2, [4, 9]]);
+  assert.deepEqual([gate.status, gate.round, gate.scores], ['passed', 2, [4, 9]], `gate: ${JSON.stringify({ ...gate, report: undefined, origin: undefined })}`);
   const asked = o.asked().slice(0, 5);
   assert.match(asked[1], /not accepted yet[\s\S]*The loop jumps\.[\s\S]*Make a campfire/);
   assert.match(asked[2], /# Quality check[\s\S]*fire\.json: no faults measured/);
@@ -88,6 +92,7 @@ test('a measured fault goes back, then a colleague asks for more, then it passes
   const chats = (await call(o.at)).chats;
   assert.ok(!JSON.stringify(chats).includes('[[nexus-check]]'), 'the verdict block is for Nexus');
   assert.notEqual(gate.reviewer.id, 'game-designer');
+  await call(`${o.at}/agents/game-designer/run`, { message: 'Another one' });
   await o.until(() => o.asked().some((t) => t.includes('Another one')));
 });
 
