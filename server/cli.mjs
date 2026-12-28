@@ -306,6 +306,20 @@ export function providerStatus(id) {
   return detectProviders().find((p) => p.id === id) || null;
 }
 
+let standaloneSupport = null;
+/**
+ * OpenCode v2 runs go through a shared background service unless `--standalone`
+ * is passed; the classic v1 CLI has no such flag (and runs in-process already).
+ * Probe once so the same code works with both.
+ */
+export function opencodeSupportsStandalone() {
+  if (standaloneSupport !== null) return standaloneSupport;
+  const help = runCliSync('opencode', ['run', '--help'], { timeout: 8000 });
+  const text = `${help.stdout || ''}\n${help.stderr || ''}`;
+  standaloneSupport = /--standalone\b/.test(text);
+  return standaloneSupport;
+}
+
 /** Kill a CLI process and all of its children (cmd shim -> node -> agent). */
 export function killProcessTree(child, { force = false, graceMs = 2500 } = {}) {
   if (!child || !child.pid) return Promise.resolve();

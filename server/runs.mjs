@@ -4,7 +4,7 @@ import { FRAME_GUIDE, PROVIDERS, SHARED_RULES } from '../shared/catalog.js';
 import { GATE_VERSION, gateProtocolText, parseApprovalBlock } from '../shared/gates.js';
 import { attachApproval, detectRawPrompt, takeSecret } from './approvals.mjs';
 import { getModelById } from './catalog-service.mjs';
-import { findCli, killProcessTree, providerStatus, spawnAgentCli } from './cli.mjs';
+import { findCli, killProcessTree, opencodeSupportsStandalone, providerStatus, spawnAgentCli } from './cli.mjs';
 import { runEnded, runTags } from './leftovers.mjs';
 import { performanceView, pipDirective, recordFinishedRun } from './performance.mjs';
 import {
@@ -1161,7 +1161,7 @@ function buildInvocation(model, effort, sessionId) {
     // --standalone keeps the run inside this child's process group. Without it
     // the CLI hands the prompt to the shared background service, so stopping
     // or closing Nexus kills only the client and the run keeps going.
-    const args = ['run', '--standalone', '--auto', '--format', 'json', '-m', modelRef];
+    const args = ['run', ...(opencodeSupportsStandalone() ? ['--standalone'] : []), '--auto', '--format', 'json', '-m', modelRef];
     if (sessionId) args.push('--session', sessionId);
     return { cli: 'opencode', args };
   }
