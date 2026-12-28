@@ -1,5 +1,15 @@
 # Release notes
 
+## Unreleased
+
+### Fixed
+
+- **Stop, pause and quit really end the work.** Shell commands an agent had started (seen with Codex) went on after its CLI was gone. Nexus now lists everything below the CLI first and stops all of it, for tasks, goals, time limits and quitting.
+- **Continuing a paused goal** gives the interrupted tasks out again instead of counting them as failed.
+- **Stopping somebody in a team task** no longer lets the next piece waiting for them start in its place.
+- **OpenCode 1** gets its reasoning effort as `--variant`; `model#effort` is only understood by OpenCode 2. Whether `--standalone` exists is asked again after an update, or when OpenCode was too slow to answer.
+- Headless browsers started by an agent's tools are stopped with it. Installed desktop apps are still left alone.
+
 ## 1.2.1, 25 December 2026: remember your festival choice
 
 ### Fixed

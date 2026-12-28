@@ -535,7 +535,7 @@ export async function startNexusServer({
     const continuation = buildApprovalContinuation(approval, decision, hasSecret);
 
     // A CLI process still waiting on a raw prompt is stopped; the continuation carries the answer/secret.
-    if (getActiveRun(project.id, agentId)) stopAgentRun(project.id, agentId);
+    if (getActiveRun(project.id, agentId)) stopAgentRun(project.id, agentId, { keepRelays: true });
 
     clearApproval(state);
     state.lastMessage = decision === 'deny' ? `Request denied — ${approval.title}` : 'Approved — continuing…';

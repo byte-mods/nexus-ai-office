@@ -410,7 +410,12 @@ export function controlGoal(project, { action, note }) {
     goal.guidance.push(text);
     log(goal, `You: ${text}`);
   } else if (action === 'pause') {
-    if (goal.status === 'active') pause(goal, 'You paused the team. Runs in progress were stopped.');
+    if (goal.status === 'active') {
+      pause(goal, 'You paused the team. Work in progress was stopped and starts again when you continue.');
+      // Not failed: they are given out again. Cleared here, so that the stopped runs report to nobody.
+      for (const t of goal.tasks) if (t.status === 'running') Object.assign(t, { status: 'queued', runId: null });
+      goal.leadRunId = null;
+    }
   } else if (action === 'resume') {
     resume(project, goal, text);
   } else if (action === 'stop') {

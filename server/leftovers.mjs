@@ -15,6 +15,7 @@
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import { killProcessTree } from './cli.mjs';
 
 const SUPPORTED = process.platform !== 'win32';
 const MINUTES = process.env.NEXUS_LEFTOVER_MINUTES;
@@ -22,6 +23,8 @@ const GRACE_MS = MINUTES === 'off' ? Infinity : Number(MINUTES || 30) * 60 * 100
 const TICK_MS = Math.min(60000, Math.max(250, GRACE_MS / 4));
 const IDLE_CPU = 0.02; // share of one core; an unused dev server stays well below this
 const DESKTOP_APP = /^(?:\/System)?\/Applications\/[^/]+\.app\/Contents\/MacOS\/|^\/Users\/[^/]+\/Applications\/[^/]+\.app\/Contents\/MacOS\//;
+/** A browser without a window was started by a tool, not by the person. */
+const isDesktopApp = (command) => DESKTOP_APP.test(command) && !/ --headless\b/.test(command);
 
 /** @type {Map<string, { projectId: string, agentId: string, endedAt: number, usedAt: number, cpu: number, at: number }>} */
 const finished = new Map();
@@ -63,7 +66,7 @@ function scan() {
           ppid: Number(m[2]),
           pgid: Number(m[3]),
           cpu: cpuSeconds(m[4]),
-          desktop: DESKTOP_APP.test(m[5]),
+          desktop: isDesktopApp(m[5]),
           run: env.match(/(?:^|\s)NEXUS_RUN_ID=(\S+)/)?.[1] || null,
           office: Number(env.match(/(?:^|\s)NEXUS_OFFICE_PID=(\d+)/)?.[1]) || null,
         });
@@ -167,11 +170,51 @@ async function tick() {
   }
 }
 
+const ask = (cmd, args) => new Promise((resolve) => execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024 }, (_err, stdout) => resolve(stdout || '')));
+
+/**
+ * A program and everything below it. Only these few are asked for, which takes a moment; listing all processes with
+ * their environment takes seconds on a busy computer. Installed desktop apps and what is below them are left out.
+ */
+async function family(pid) {
+  const found = new Set([pid]);
+  for (let level = [pid]; level.length; ) {
+    level = (await ask('pgrep', ['-P', level.join(',')])).split('\n').map(Number).filter((p) => p > 1 && !found.has(p));
+    for (const p of level) found.add(p);
+  }
+  const rows = (await ask('ps', ['-ww', '-o', 'pid=,ppid=,command=', '-p', [...found].join(',')])).split('\n').map((l) => l.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean);
+  const spared = new Set(rows.filter((m) => isDesktopApp(m[3])).map((m) => Number(m[1])));
+  for (let size = -1; size !== spared.size; ) {
+    size = spared.size;
+    for (const m of rows) if (spared.has(Number(m[2]))) spared.add(Number(m[1]));
+  }
+  return [...found].filter((p) => !spared.has(p));
+}
+
+/**
+ * Stops a CLI with everything it has started, also what runs in process groups of its own. The list is made before the
+ * first signal: once the CLI is gone nothing links its shell commands to it any more, because they lose their parent
+ * and macOS hides the environment of its own programs (sh, sleep).
+ */
+export async function stopTree(child, options) {
+  if (!child?.pid) return;
+  if (SUPPORTED && child.exitCode === null && child.signalCode === null) {
+    signal(child.pid, 'SIGSTOP'); // so that it starts nothing new while we look
+    const pids = await family(child.pid);
+    for (const pid of pids) signal(pid, 'SIGTERM');
+    signal(child.pid, 'SIGCONT');
+    const end = Date.now() + 1500;
+    while (Date.now() < end && pids.some(alive)) await new Promise((r) => setTimeout(r, 50));
+    for (const pid of pids) if (alive(pid)) signal(pid, 'SIGKILL');
+  }
+  await killProcessTree(child, options);
+}
+
 /** Called for every run that ends. `now` when it was stopped rather than finished. */
 export function runEnded(run, { now = false } = {}) {
   if (!SUPPORTED || !run.child) return;
   if (now) {
-    // Its CLI gets the same signal from killProcessTree; this reaches what the CLI had put in the background.
+    // stopTree has done most of it; this finds, by its mark, what had already lost its parent.
     stop(ofRun(run.runId), activeElsewhere(run.runId), 3000).catch((err) => console.warn('[nexus] could not stop leftovers:', err.message));
     return;
   }

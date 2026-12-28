@@ -5,7 +5,7 @@ import { GATE_VERSION, gateProtocolText, parseApprovalBlock } from '../shared/ga
 import { attachApproval, detectRawPrompt, takeSecret } from './approvals.mjs';
 import { getModelById } from './catalog-service.mjs';
 import { findCli, killProcessTree, opencodeSupportsStandalone, providerStatus, spawnAgentCli } from './cli.mjs';
-import { runEnded, runTags } from './leftovers.mjs';
+import { runEnded, runTags, stopTree } from './leftovers.mjs';
 import { performanceView, pipDirective, recordFinishedRun } from './performance.mjs';
 import {
   HttpError,
@@ -1138,6 +1138,19 @@ function processRelayQueue() {
   }
 }
 
+/** Somebody was stopped: what colleagues had lined up for them in the same task must not start in its place. */
+function dropWaitingRelays(run) {
+  const rec = teamTasks.get(run.relay?.rootTaskId);
+  for (let i = relayQueue.length - 1; i >= 0; i--) {
+    const item = relayQueue[i];
+    if (item.projectId !== run.projectId || item.toAgentId !== run.agentId || item.rootTaskId !== run.relay?.rootTaskId) continue;
+    relayQueue.splice(i, 1);
+    const assignment = rec?.assignments.find((a) => a.id === item.assignmentId);
+    if (assignment) Object.assign(assignment, { status: 'stopped', finishedAt: Date.now(), summary: 'Stopped before it began.' });
+  }
+  if (rec) emitTeamTask(rec);
+}
+
 export function clearRelaysForProject(projectId) {
   for (let i = relayQueue.length - 1; i >= 0; i--) {
     if (relayQueue[i].projectId === projectId) relayQueue.splice(i, 1);
@@ -1156,12 +1169,13 @@ export function clearRelaysForProject(projectId) {
 
 function buildInvocation(model, effort, sessionId) {
   if (model.provider === 'opencode') {
-    // OpenCode variants are model-specific. "default" sends no variant suffix so the CLI decides.
-    const modelRef = effort && effort !== 'default' ? `${model.modelArg}#${effort}` : model.modelArg;
-    // --standalone keeps the run inside this child's process group. Without it
-    // the CLI hands the prompt to the shared background service, so stopping
-    // or closing Nexus kills only the client and the run keeps going.
-    const args = ['run', ...(opencodeSupportsStandalone() ? ['--standalone'] : []), '--auto', '--format', 'json', '-m', modelRef];
+    // Variants are model-specific. "default" sends none, so the CLI decides.
+    const variant = effort && effort !== 'default' ? effort : null;
+    // OpenCode v2 hands the prompt to a shared background service, where stopping or closing Nexus would not reach it;
+    // --standalone keeps the work inside this child. v1 always works that way, and takes the variant separately.
+    const args = opencodeSupportsStandalone()
+      ? ['run', '--standalone', '--auto', '--format', 'json', '-m', variant ? `${model.modelArg}#${variant}` : model.modelArg]
+      : ['run', '--auto', '--format', 'json', '-m', model.modelArg, ...(variant ? ['--variant', variant] : [])];
     if (sessionId) args.push('--session', sessionId);
     return { cli: 'opencode', args };
   }
@@ -1300,7 +1314,7 @@ function launchRun(run, project, agent, prompt) {
     run.timedOut = reason;
     run.stopRequested = true;
     addThought(run, 'error', 'Wrapping up the run…');
-    killProcessTree(child);
+    stopTree(child);
   }, WATCHDOG_TICK_MS);
   run.timeoutTimer.unref?.();
 
@@ -1767,10 +1781,11 @@ export function startAgentRun(project, agentId, { runId = newId('run'), message,
   return { run: publicRun(run), userMessage };
 }
 
-export function stopAgentRun(projectId, agentId) {
+export function stopAgentRun(projectId, agentId, { keepRelays = false } = {}) {
   const run = activeRuns.get(keyFor(projectId, agentId));
   if (!run) return false;
   run.stopRequested = true;
+  if (!keepRelays) dropWaitingRelays(run);
   addThought(run, 'think', 'Stopping the run…');
   if (!run.child) {
     // Stopped in the tiny window before the CLI process was spawned.
@@ -1782,7 +1797,7 @@ export function stopAgentRun(projectId, agentId) {
     }
     return true;
   }
-  killProcessTree(run.child);
+  stopTree(run.child);
   // Safety net in case the OS does not deliver a close event promptly.
   setTimeout(() => {
     if (!run.finished) {
@@ -1793,7 +1808,7 @@ export function stopAgentRun(projectId, agentId) {
         /* project gone */
       }
     }
-  }, 4500).unref?.();
+  }, 7000).unref?.();
   return true;
 }
 
@@ -1804,19 +1819,19 @@ export function stopRunsForProject(projectId) {
 }
 
 export async function shutdownAllRuns() {
-  const waits = [];
+  const children = [];
   for (const run of [...activeRuns.values()]) {
     run.stopRequested = true;
     run.finished = true;
     if (run.timeoutTimer) clearInterval(run.timeoutTimer);
     if (run.deltaTimer) clearTimeout(run.deltaTimer);
-    if (run.child) waits.push(killProcessTree(run.child, { force: true }));
+    if (run.child) children.push(run.child);
   }
   activeRuns.clear();
   relayQueue.length = 0;
   relayTrees.clear();
   teamTasks.clear();
-  await Promise.all(waits);
+  await Promise.all(children.map((child) => stopTree(child, { force: true })));
 }
 
 /** `start` decides between running now and queueing. */
