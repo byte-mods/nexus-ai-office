@@ -1,6 +1,10 @@
 # Release notes
 
-## Unreleased
+## 1.2.2, 29 December 2026: agents use fewer tokens, and stop means stop
+
+### Changed
+
+- **Agents use fewer tokens.** Every step of an agent sends its whole conversation again. Its older part is now summed up at about 80,000 tokens, with Claude Code, Codex, Gemini CLI and OpenCode alike; before, the CLIs waited until the model was nearly full. Change it with `NEXUS_MEMORY_TOKENS` (`0` leaves it to the CLIs). Limits you have set in Claude Code or Gemini CLI, or for a model in `OPENCODE_CONFIG_CONTENT`, stay as they are. OpenCode models that models.dev does not know keep their own limit.
 
 ### Fixed
 

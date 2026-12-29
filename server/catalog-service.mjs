@@ -81,6 +81,7 @@ async function loadModelsDev(force = false) {
           reasoning: Boolean(m?.reasoning),
           reasoning_options: Array.isArray(m?.reasoning_options) ? m.reasoning_options : [],
           release_date: m?.release_date || null,
+          limit: m?.limit?.context ? { context: m.limit.context, input: m.limit.input || null, output: m.limit.output || null } : null,
         };
       }
       trimmed[pid] = { id: pid, name: provider.name || pid, models };
@@ -105,6 +106,12 @@ function effortInfoFromMeta(meta) {
   for (const v of values) if (!ordered.includes(v)) ordered.push(v);
   const def = EFFORT_DEFAULT_PREF.find((e) => values.includes(e)) || values[0];
   return { efforts: ordered, defaultEffort: def };
+}
+
+/** How much an OpenCode model (`upstream/name`) can read and write, or null when models.dev does not know it. */
+export function modelLimit(modelArg) {
+  const slash = String(modelArg).indexOf('/');
+  return modelsDev.data?.[modelArg.slice(0, slash)]?.models?.[modelArg.slice(slash + 1)]?.limit || null;
 }
 
 function modelsDevProvider(pid) {

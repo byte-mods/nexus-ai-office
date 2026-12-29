@@ -624,6 +624,7 @@ All of them are written to be discoverable by **Frame Studio** automatically. Th
 | `NEXUS_IDLE_TIMEOUT_MS` | `1800000` (30 min) | Stops a run whose CLI has printed nothing for this long |
 | `NEXUS_LEFTOVER_MINUTES` | `30` | How long dev servers, build daemons and emulators may stay after the run that started them (macOS/Linux; `off` keeps them until Nexus closes) |
 | `NEXUS_RUN_TIMEOUT_MS` | `14400000` (4 h) | Longest a run may take in total |
+| `NEXUS_MEMORY_TOKENS` | `80000` | How long an agent's conversation may get before its older part is summed up. Every step sends the whole conversation again, so less memory uses fewer tokens; `0` leaves it to each CLI (168,000 or more). Claude Code goes no lower than about 67,000 |
 | `NEXUS_GATE_ROUNDS` | `3` | Automatic corrections before a result comes to you with open points |
 | `NEXUS_BROWSER` | Chrome, Edge or Chromium | Browser used to measure screens |
 | `NEXUS_RELAY_MAX_RUNS` | `4` | Relayed runs allowed from a normal task |

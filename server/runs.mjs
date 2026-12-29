@@ -6,6 +6,7 @@ import { attachApproval, detectRawPrompt, takeSecret } from './approvals.mjs';
 import { getModelById } from './catalog-service.mjs';
 import { findCli, killProcessTree, opencodeSupportsStandalone, providerStatus, spawnAgentCli } from './cli.mjs';
 import { runEnded, runTags, stopTree } from './leftovers.mjs';
+import { codexMemory, memoryEnv } from './memory.mjs';
 import { performanceView, pipDirective, recordFinishedRun } from './performance.mjs';
 import {
   HttpError,
@@ -1200,6 +1201,7 @@ function buildInvocation(model, effort, sessionId) {
           'sandbox_workspace_write.network_access=true',
           '-c',
           'approval_policy=never',
+          ...codexMemory(),
           '-',
         ]
       : [
@@ -1216,6 +1218,7 @@ function buildInvocation(model, effort, sessionId) {
           'sandbox_workspace_write.network_access=true',
           '-c',
           'approval_policy=never',
+          ...codexMemory(),
           '-',
         ];
     return { cli: 'codex', args };
@@ -1290,6 +1293,7 @@ function launchRun(run, project, agent, prompt) {
         NEXUS_PROJECT_ID: project.id,
         NEXUS_AGENT_ID: run.agentId,
         ...(run.model.provider === 'gemini' ? { GEMINI_CLI_TRUST_WORKSPACE: 'true' } : {}),
+        ...memoryEnv(run.model),
         ...runTags(run.runId),
         ...(approvalSecret ? { NEXUS_APPROVAL_SECRET: approvalSecret } : {}),
       },
